@@ -314,6 +314,15 @@
   const th = makeTab({ title: 'Verlauf' });
   ingest(th, { type: 'user', message: { role: 'user', content: '<bash-input>ls</bash-input>\n<bash-stdout>a.txt</bash-stdout>\n\nWas siehst du?' } }, true);
   check('„!“ im Verlauf: Befehls-Karte und eigene Nachricht', th.items[0]?.kind === 'bash' && th.items[0].command === 'ls' && th.items[0].output === 'a.txt' && th.items[1]?.kind === 'me' && th.items[1].text === 'Was siehst du?', JSON.stringify(th.items));
+  // Token aus Umgebungsvariable je Konto: nur Ja/Nein wird gespeichert, nie ein Token; Status meldet nur „gesetzt?“
+  const pid0 = store.profiles[0].id;
+  let ps = await api.profiles.update(pid0, { name: store.profiles[0].name, color: store.profiles[0].color, envToken: false });
+  const envOff = ps.profiles.find(x => x.id === pid0).envToken;
+  ps = await api.profiles.update(pid0, { name: store.profiles[0].name, color: store.profiles[0].color, envToken: 'abc123' });
+  const envBad = ps.profiles.find(x => x.id === pid0).envToken;
+  const st0 = await api.profiles.status(pid0);
+  check('Konto: Umgebungsvariablen-Token nur als Schalter, Status ohne Inhalt', envOff === false && envBad === false && typeof st0.envTokenAvailable === 'boolean' && !JSON.stringify(ps).includes('abc123') && !('CLAUDE_CODE_OAUTH_TOKEN' in st0), JSON.stringify({ envOff, envBad, st0: Object.keys(st0) }));
+  await api.profiles.update(pid0, { name: store.profiles[0].name, color: store.profiles[0].color, envToken: true });
   // Einstellung „Kleine Aufgaben an günstigere Modelle abgeben“: nur true/false, Standard aus
   const hs0 = (await api.getStore()).settings.helpers;
   const hsBad = await api.setSettings({ helpers: 'ja' });

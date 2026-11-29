@@ -166,8 +166,14 @@ function claudeExe() {
   }
   return resolvedClaude;
 }
+// Anmeldung per Umgebungsvariable CLAUDE_CODE_OAUTH_TOKEN (selbst gesetzt, z. B. nach `claude setup-token`): Swapline
+// liest den Wert nie und speichert nichts – Claude Code liest ihn selbst. Je Konto einstellbar, ob die Variable weitergegeben
+// wird (Standard: nur das Standardkonto), damit weitere Konten ihre eigene Anmeldung behalten.
+const usesEnvToken = p => (p ? (typeof p.envToken === 'boolean' ? p.envToken : !!p.isDefault) : true);
+const hasEnvToken = () => !!process.env.CLAUDE_CODE_OAUTH_TOKEN; // nur „gesetzt?“ – der Inhalt wird nicht verwendet
 function envFor(profile, { chat = false } = {}) {
   const env = { ...process.env };
+  if (!usesEnvToken(profile)) delete env.CLAUDE_CODE_OAUTH_TOKEN;
   // Variablen einer eventuell umgebenden Claude-Sitzung nicht vererben
   delete env.CLAUDECODE; delete env.CLAUDE_CODE_ENTRYPOINT; delete env.CLAUDE_CODE_SSE_PORT;
   // Recaps (Zusammenfassung „während du weg warst“) nur in Chat-Sitzungen – nicht bei auth/plugin/Modell-Abfragen
@@ -447,6 +453,7 @@ handle('profiles:add', (_e, { name, color } = {}) => {
 });
 handle('profiles:update', (_e, { id, patch }) => updateStore(s => {
   const p = s.profiles.find(x => x.id === id); if (p && patch) Object.assign(p, { name: cleanName(patch.name, p.name), color: cleanColor(patch.color, p.color) });
+  if (p && typeof patch?.envToken === 'boolean') p.envToken = patch.envToken;
 }));
 handle('profiles:remove', (_e, id) => updateStore(s => {
   const p = s.profiles.find(x => x.id === id);
@@ -455,7 +462,12 @@ handle('profiles:remove', (_e, id) => updateStore(s => {
   if (s.activeProfileId === id) s.activeProfileId = 'default';
 }));
 handle('profiles:setActive', (_e, id) => updateStore(s => { s.activeProfileId = id; }));
-handle('profiles:status', (_e, id) => { const p = profileById(id); return p ? authStatus(p) : { loggedIn: false }; });
+handle('profiles:status', async (_e, id) => {
+  const p = profileById(id);
+  if (!p) return { loggedIn: false };
+  // envToken: dieses Konto bekommt die selbst gesetzte Umgebungsvariable (nur ja/nein, nie der Inhalt)
+  return { ...(await authStatus(p)), envToken: usesEnvToken(p) && hasEnvToken(), envTokenAvailable: hasEnvToken() };
+});
 
 // ---------- Anmeldung ----------
 // Nur Anthropics eigener Ablauf: `claude auth login` öffnet selbst den System-Browser und nimmt die

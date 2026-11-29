@@ -669,6 +669,9 @@ const TR = {
   'Gilt für neu gestartete Chats': 'Yeni başlatılan sohbetler için geçerli',
   'Kleine Aufgaben an günstigere Modelle abgeben': 'Küçük görevleri daha ucuz modellere devret',
   'Claude gibt leichte Aufgaben (Tests laufen lassen, suchen, Logs zusammenfassen) an Haiku und mittlere (kleine Änderungen, einfache Tests) an Sonnet ab – das spart Nutzung des großen Modells. Gleiches Konto und gleiche Rückfragen wie im Chat.': 'Claude hafif görevleri (test çalıştırma, arama, günlükleri özetleme) Haiku\'ya, orta görevleri (küçük değişiklikler, basit testler) Sonnet\'e devreder – bu, büyük modelin kullanımından tasarruf sağlar. Sohbetteki ile aynı hesap ve aynı onay soruları.',
+  'angemeldet über Umgebungsvariable CLAUDE_CODE_OAUTH_TOKEN': 'CLAUDE_CODE_OAUTH_TOKEN ortam değişkeniyle oturum açıldı',
+  'Token aus Umgebungsvariable verwenden (CLAUDE_CODE_OAUTH_TOKEN)': 'Ortam değişkenindeki token\'ı kullan (CLAUDE_CODE_OAUTH_TOKEN)',
+  'Für einen selbst gesetzten Token (z. B. nach „claude setup-token“). Swapline liest und speichert ihn nicht – Claude Code liest die Variable selbst. Aus: dieses Konto nutzt seine eigene Anmeldung. Gilt für neu gestartete Chats.': 'Kendiniz ayarladığınız bir token için (ör. “claude setup-token” sonrası). Swapline onu okumaz ve saklamaz – değişkeni Claude Code kendisi okur. Kapalı: bu hesap kendi oturumunu kullanır. Yeni başlatılan sohbetler için geçerlidir.',
 };
 
 if (typeof module !== 'undefined') module.exports = TR;

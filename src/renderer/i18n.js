@@ -664,4 +664,7 @@ const EN = {
   'Gilt für neu gestartete Chats': 'Applies to newly started chats',
   'Kleine Aufgaben an günstigere Modelle abgeben': 'Hand small tasks to cheaper models',
   'Claude gibt leichte Aufgaben (Tests laufen lassen, suchen, Logs zusammenfassen) an Haiku und mittlere (kleine Änderungen, einfache Tests) an Sonnet ab – das spart Nutzung des großen Modells. Gleiches Konto und gleiche Rückfragen wie im Chat.': 'Claude hands light tasks (running tests, searching, summarizing logs) to Haiku and medium ones (small changes, simple tests) to Sonnet – this saves usage of the large model. Same account and same permission prompts as in the chat.',
+  'angemeldet über Umgebungsvariable CLAUDE_CODE_OAUTH_TOKEN': 'signed in via environment variable CLAUDE_CODE_OAUTH_TOKEN',
+  'Token aus Umgebungsvariable verwenden (CLAUDE_CODE_OAUTH_TOKEN)': 'Use token from environment variable (CLAUDE_CODE_OAUTH_TOKEN)',
+  'Für einen selbst gesetzten Token (z. B. nach „claude setup-token“). Swapline liest und speichert ihn nicht – Claude Code liest die Variable selbst. Aus: dieses Konto nutzt seine eigene Anmeldung. Gilt für neu gestartete Chats.': 'For a token you set yourself (e.g. after “claude setup-token”). Swapline neither reads nor stores it – Claude Code reads the variable itself. Off: this account uses its own sign-in. Applies to newly started chats.',
 };

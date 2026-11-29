@@ -7,6 +7,13 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.22.0] – 2026-11-29
+
+- Neu: **Anmeldung per Umgebungsvariable** `CLAUDE_CODE_OAUTH_TOKEN` (selbst gesetzt, z. B. nach `claude setup-token`) –
+  je Konto einstellbar unter Konten → Bearbeiten (Standard: nur das Standardkonto nutzt sie, weitere Konten behalten ihre
+  eigene Anmeldung). Die Kontenliste zeigt „angemeldet über Umgebungsvariable“. Swapline liest den Token nicht und
+  speichert nichts – Claude Code liest die Variable selbst; Swapline gibt sie je Konto nur weiter oder nicht.
+
 ## [0.21.0] – 2026-11-16
 
 - Neu: **Kleine Aufgaben an günstigere Modelle abgeben** (Einstellungen, Standard aus) – Claude gibt leichte Aufgaben
