@@ -7,6 +7,14 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.23.1] – 2026-11-29
+
+- Behoben: **„Token erzeugen …“** tat nichts – das Fenster mit `claude setup-token` startete unter Windows gar nicht.
+  Dasselbe betraf **„Im Konsolenfenster anmelden“** und **„Claude-Terminal öffnen“**. Die Fenster öffnen sich jetzt
+  zuverlässig und bleiben offen.
+- Neu: **„Mit Token anmelden (ein Jahr gültig)“** direkt im Anmelde-Dialog (beim Klick auf „Anmelden“) – Token erzeugen,
+  einfügen, übernehmen; danach prüft Swapline gleich, ob Claude Code angemeldet ist.
+
 ## [0.23.0] – 2026-11-29
 
 - Neu: **Token direkt in Swapline einstellen** (Konten → Bearbeiten → „Anmeldung mit Token“): „Token erzeugen …“ öffnet

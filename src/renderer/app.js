@@ -2269,7 +2269,30 @@ function renderLoginModal() {
       el('p', { class: 'hint' }, _('Tipp: Ist im Browser schon ein anderes Claude-Konto angemeldet, nutze ein privates Fenster oder melde dich dort vorher ab.')),
       el('div', { class: 'row', style: 'margin-top:14px' },
         el('button', { class: 'ghost', title: _('Öffnet ein Konsolenfenster mit „claude auth login“ – dort den Code selbst eingeben'), onclick: () => { api.profiles.loginConsole(p.id); loginState[p.id] = { state: 'console' }; renderLoginModal(); } }, _('Code verlangt? Im Konsolenfenster anmelden')),
+        el('button', { class: 'ghost', title: _('Ein Jahr gültiger Token über „claude setup-token“ – Swapline schreibt ihn nur in die Windows-Variable dieses Kontos'), onclick: () => { api.profiles.loginCancel(p.id); loginState[p.id] = { state: 'token' }; renderLoginModal(); } }, _('Mit Token anmelden (ein Jahr gültig)')),
         el('button', { class: 'ghost danger', onclick: () => cancelLoginUI(p.id) }, _('Abbrechen'))));
+  }
+  if (ls.state === 'token') {
+    const tin = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: _('Token einfügen (sk-ant-…)'), style: 'flex:1' });
+    const apply = async () => {
+      const v = tin.value; tin.value = '';
+      const r = await api.profiles.tokenSet(p.id, v);
+      if (r?.error) { loginState[p.id] = { state: 'token', error: r.error }; return renderLoginModal(); }
+      const st = await api.profiles.status(p.id);
+      status[p.id] = st;
+      loginState[p.id] = st.loggedIn ? { state: 'done', status: st } : { state: 'token', error: _('Token gesetzt, aber Claude Code meldet noch keine Anmeldung – Token prüfen.') };
+      renderRail(); renderAccountsList(); renderLoginModal();
+    };
+    tin.addEventListener('keydown', e => { if (e.key === 'Enter') apply(); });
+    parts.push(
+      el('div', { class: 'login-state' }, _('Anmeldung mit Token (ein Jahr gültig)')),
+      el('p', { class: 'hint' }, _('1. „Token erzeugen …“ öffnet ein Fenster mit „claude setup-token“ – dort im Browser anmelden, dann zeigt das Fenster den Token. 2. Token kopieren, hier einfügen und „Übernehmen“.')),
+      el('div', { class: 'row' }, el('button', { class: 'ghost', onclick: async () => { if (!(await api.profiles.tokenCreate(p.id))) toast(_('Claude Code nicht gefunden – siehe Einstellungen')); } }, _('Token erzeugen …'))),
+      el('div', { class: 'row', style: 'margin-top:8px' }, tin, el('button', { class: 'primary', onclick: apply }, _('Übernehmen'))),
+      ls.error ? el('p', { class: 'hint', style: 'color:var(--danger)' }, ls.error) : null,
+      el('p', { class: 'hint' }, _('Swapline schreibt den Token nur in die Windows-Umgebungsvariable dieses Kontos und speichert ihn nicht. Jedes Konto hat seine eigene Variable. Nur an diesem PC – gekoppelte Geräte sehen ihn nicht.')),
+      el('div', { class: 'row', style: 'margin-top:10px' }, el('button', { class: 'ghost', onclick: () => startLogin(p) }, _('Doch normal im Browser anmelden')), el('button', { class: 'ghost', onclick: openAccounts }, _('Zurück'))));
+    setTimeout(() => tin.focus(), 0);
   }
   if (ls.state === 'console') {
     parts.push(
@@ -2298,6 +2321,7 @@ function renderLoginModal() {
       el('div', { class: 'row', style: 'margin-top:14px' },
         el('button', { class: 'primary', onclick: () => startLogin(p) }, _('Erneut versuchen')),
         el('button', { class: 'ghost', onclick: () => { api.profiles.loginConsole(p.id); loginState[p.id] = { state: 'console' }; renderLoginModal(); } }, _('Im Konsolenfenster anmelden')),
+        el('button', { class: 'ghost', title: _('Ein Jahr gültiger Token über „claude setup-token“ – Swapline schreibt ihn nur in die Windows-Variable dieses Kontos'), onclick: () => { api.profiles.loginCancel(p.id); loginState[p.id] = { state: 'token' }; renderLoginModal(); } }, _('Mit Token anmelden (ein Jahr gültig)')),
         el('button', { class: 'ghost', onclick: openAccounts }, _('Zurück'))));
   }
   fill(box, parts);

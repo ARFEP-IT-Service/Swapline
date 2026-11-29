@@ -679,4 +679,9 @@ const EN = {
   'Token entfernt': 'Token removed',
   'Token für dieses Konto verwenden': 'Use the token for this account',
   'Swapline schreibt den Token nur in die Windows-Umgebungsvariable dieses Kontos und speichert ihn nicht. Jedes Konto hat seine eigene Variable. Nur an diesem PC – gekoppelte Geräte sehen ihn nicht.': 'Swapline only writes the token into this account\'s Windows environment variable and does not store it. Each account has its own variable. Only on this PC – paired devices cannot see it.',
+  'Ein Jahr gültiger Token über „claude setup-token“ – Swapline schreibt ihn nur in die Windows-Variable dieses Kontos': 'Token valid for one year via “claude setup-token” – Swapline only writes it into this account\'s Windows variable',
+  'Mit Token anmelden (ein Jahr gültig)': 'Sign in with token (valid for one year)',
+  'Token gesetzt, aber Claude Code meldet noch keine Anmeldung – Token prüfen.': 'Token set, but Claude Code does not report a sign-in yet – check the token.',
+  '1. „Token erzeugen …“ öffnet ein Fenster mit „claude setup-token“ – dort im Browser anmelden, dann zeigt das Fenster den Token. 2. Token kopieren, hier einfügen und „Übernehmen“.': '1. “Create token …” opens a window with “claude setup-token” – sign in in the browser there, then the window shows the token. 2. Copy the token, paste it here and click “Apply”.',
+  'Doch normal im Browser anmelden': 'Sign in normally in the browser instead',
 };

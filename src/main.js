@@ -512,11 +512,20 @@ handle('profiles:tokenCreate', (e, id) => {
   const exe = claudeExe();
   if (e?.remote || !p || !exe) return false;
   if (DEV && process.env.SWAPLINE_TEST_JS) return true;
-  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const env = envFor(p); delete env.CLAUDE_CODE_OAUTH_TOKEN; env.SW_CLAUDE = exe;
-  spawn(ps, ['-NoExit', '-NoProfile', '-Command', '& $env:SW_CLAUDE setup-token'], { env, detached: true, windowsHide: false, stdio: 'ignore' }).unref();
-  return true;
+  const env = envFor(p); delete env.CLAUDE_CODE_OAUTH_TOKEN; // ein neuer Token entsteht über die normale Anmeldung im Browser
+  return openClaudeConsole(exe, ['setup-token'], env);
 });
+// claude.exe in einem eigenen, sichtbaren Konsolenfenster (bleibt offen, -NoExit). Über „cmd /c start“, weil ein mit
+// detached gestartetes Konsolenprogramm unter Windows ohne Fenster bleibt und gar nicht läuft (0.23.0: „Token erzeugen“
+// tat nichts). Der Pfad zu claude.exe geht über die Umgebung, nie in eine Befehlszeile; die Argumente sind fest.
+function openClaudeConsole(exe, args, env, cwd) {
+  if (!args.every(a => /^[a-z-]+$/.test(a))) return false;
+  const sys = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  const ps = path.join(sys, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  spawn(path.join(sys, 'cmd.exe'), ['/d', '/c', 'start', '""', ps, '-NoExit', '-NoProfile', '-Command', '& $env:SW_CLAUDE ' + args.join(' ')],
+    { env: { ...env, SW_CLAUDE: exe }, cwd: cwd || HOME, windowsHide: true, stdio: 'ignore' }).unref();
+  return true;
+}
 
 // ---------- Anmeldung ----------
 // Nur Anthropics eigener Ablauf: `claude auth login` öffnet selbst den System-Browser und nimmt die
@@ -563,9 +572,8 @@ handle('profiles:loginConsole', (_e, id) => {
   const exe = claudeExe();
   if (!p || !exe) return false;
   cancelLogin(id);
-  const proc = spawn(exe, ['auth', 'login'], { env: envFor(p), detached: true, windowsHide: false, stdio: 'ignore' });
-  proc.unref();
-  return true;
+  if (DEV && process.env.SWAPLINE_TEST_JS) return true;
+  return openClaudeConsole(exe, ['auth', 'login'], envFor(p));
 });
 handle('profiles:loginCancel', (_e, id) => cancelLogin(id));
 handle('profiles:logout', (_e, id) => new Promise(res => {
@@ -577,8 +585,8 @@ handle('profiles:openTerminal', (_e, { id, cwd }) => {
   const p = profileById(id);
   const exe = claudeExe();
   if (!p || !exe) return false;
-  spawn(exe, [], { env: envFor(p), cwd: isAllowedCwd(cwd) ? cwd : HOME, detached: true, windowsHide: false, stdio: 'ignore' }).unref();
-  return true;
+  if (DEV && process.env.SWAPLINE_TEST_JS) return true;
+  return openClaudeConsole(exe, [], envFor(p), isAllowedCwd(cwd) ? cwd : HOME);
 });
 
 handle('favorites:add', async () => {

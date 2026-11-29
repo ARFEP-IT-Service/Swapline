@@ -686,6 +686,11 @@ const TR = {
   'Swapline schreibt den Token nur in die Windows-Umgebungsvariable dieses Kontos und speichert ihn nicht. Jedes Konto hat seine eigene Variable. Nur an diesem PC – gekoppelte Geräte sehen ihn nicht.': 'Swapline token\'ı yalnızca bu hesabın Windows ortam değişkenine yazar ve saklamaz. Her hesabın kendi değişkeni vardır. Yalnızca bu bilgisayarda – eşleştirilmiş cihazlar onu göremez.',
   'Das sieht nicht nach einem Token von „claude setup-token“ aus (beginnt mit sk-ant-).': 'Bu “claude setup-token” tarafından üretilmiş bir token gibi görünmüyor (sk-ant- ile başlar).',
   'Umgebungsvariable konnte nicht gesetzt werden': 'Ortam değişkeni ayarlanamadı',
+  'Ein Jahr gültiger Token über „claude setup-token“ – Swapline schreibt ihn nur in die Windows-Variable dieses Kontos': '“claude setup-token” ile bir yıl geçerli token – Swapline onu yalnızca bu hesabın Windows değişkenine yazar',
+  'Mit Token anmelden (ein Jahr gültig)': 'Token ile oturum aç (bir yıl geçerli)',
+  'Token gesetzt, aber Claude Code meldet noch keine Anmeldung – Token prüfen.': 'Token ayarlandı ama Claude Code henüz oturum bildirmiyor – token\'ı kontrol edin.',
+  '1. „Token erzeugen …“ öffnet ein Fenster mit „claude setup-token“ – dort im Browser anmelden, dann zeigt das Fenster den Token. 2. Token kopieren, hier einfügen und „Übernehmen“.': '1. “Token oluştur …” “claude setup-token” ile bir pencere açar – orada tarayıcıda oturum açın, ardından pencere token\'ı gösterir. 2. Token\'ı kopyalayın, buraya yapıştırın ve “Uygula”ya tıklayın.',
+  'Doch normal im Browser anmelden': 'Yine de tarayıcıda normal oturum aç',
 };
 
 if (typeof module !== 'undefined') module.exports = TR;
