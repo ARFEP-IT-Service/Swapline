@@ -2325,18 +2325,38 @@ function profileForm(initial, onSave, saveLabel) {
   const colors = el('div', { class: 'colors' });
   const drawColors = () => colors.replaceChildren(...COLORS.map(c => el('button', { class: c === color ? 'sel' : '', style: `background:${c}`, onclick: () => { color = c; drawColors(); } })));
   drawColors();
-  // Schalter nur beim Bearbeiten und nur, wenn die Variable gesetzt ist (Standard: nur das Standardkonto)
-  const envBox = initial.id && status[initial.id]?.envTokenAvailable ? el('input', { type: 'checkbox', checked: typeof initial.envToken === 'boolean' ? initial.envToken : !!initial.isDefault }) : null;
+  // Anmeldung mit Token (claude setup-token): nur beim Bearbeiten. Swapline schreibt den Token in die Windows-Variable des
+  // Kontos und behält ihn nicht – das Feld wird sofort geleert.
+  const st0 = initial.id ? status[initial.id] : null;
+  const envBox = st0?.envTokenAvailable ? el('input', { type: 'checkbox', checked: typeof initial.envToken === 'boolean' ? initial.envToken : true }) : null;
+  const tokenIn = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: _('Token einfügen (sk-ant-…)'), style: 'flex:1' });
+  const tokenBox = initial.id ? el('div', { class: 'field', style: 'margin-top:10px' },
+    el('span', {}, _('Anmeldung mit Token (ein Jahr gültig)')),
+    el('p', { class: 'hint' }, st0?.envTokenAvailable ? _('Token ist gesetzt (Windows-Variable {name}).', { name: st0.tokenVar }) : _('Kein Token gesetzt – das Konto nutzt die normale Anmeldung.')),
+    el('div', { class: 'row' },
+      el('button', { class: 'ghost', title: _('Öffnet ein Fenster mit „claude setup-token“ – dort anmelden und den Token kopieren'), onclick: async () => { if (await api.profiles.tokenCreate(initial.id)) toast(_('Token im neuen Fenster kopieren und hier einfügen')); } }, _('Token erzeugen …')),
+      tokenIn,
+      el('button', { class: 'primary', onclick: async () => {
+        const v = tokenIn.value; tokenIn.value = '';
+        const r = await api.profiles.tokenSet(initial.id, v);
+        if (r?.error) return toast(r.error);
+        toast(_('Token gesetzt – gilt für neu gestartete Chats')); m.close(); await refreshStatus(initial.id); openEditProfile(profile(initial.id));
+      } }, _('Übernehmen')),
+      st0?.envTokenAvailable ? el('button', { class: 'ghost danger', onclick: async () => {
+        if (!confirm(_('Token dieses Kontos aus Windows entfernen?'))) return;
+        await api.profiles.tokenClear(initial.id); toast(_('Token entfernt')); m.close(); await refreshStatus(initial.id); openEditProfile(profile(initial.id));
+      } }, _('Entfernen')) : null),
+    envBox ? el('label', { class: 'row', style: 'margin-top:6px' }, envBox, _('Token für dieses Konto verwenden')) : null,
+    el('p', { class: 'hint' }, _('Swapline schreibt den Token nur in die Windows-Umgebungsvariable dieses Kontos und speichert ihn nicht. Jedes Konto hat seine eigene Variable. Nur an diesem PC – gekoppelte Geräte sehen ihn nicht.'))) : null;
   const m = modal('profile', initial.id ? _('Konto bearbeiten') : _('Neues Konto'),
     el('label', { class: 'field' }, el('span', {}, _('Name')), name),
     el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Farbe')), colors),
     initial.id ? null : el('div', { class: 'hint' }, _('Danach öffnet Claude Code deinen Browser mit der Anmeldeseite von Anthropic. Ist dort schon ein anderes Claude-Konto angemeldet, nutze ein privates Fenster.')),
-    envBox ? el('div', {}, el('label', { class: 'row', style: 'margin-top:10px' }, envBox, _('Token aus Umgebungsvariable verwenden (CLAUDE_CODE_OAUTH_TOKEN)')),
-      el('p', { class: 'hint' }, _('Für einen selbst gesetzten Token (z. B. nach „claude setup-token“). Swapline liest und speichert ihn nicht – Claude Code liest die Variable selbst. Aus: dieses Konto nutzt seine eigene Anmeldung. Gilt für neu gestartete Chats.'))) : null,
+    tokenBox,
     el('div', { class: 'row', style: 'margin-top:16px' },
-      el('button', { class: 'primary', onclick: async () => { if (!name.value.trim()) return name.focus(); await onSave({ name: name.value.trim(), color, ...(envBox ? { envToken: envBox.checked } : {}) }); m.close(); } }, saveLabel)));
+      el('button', { class: 'primary save', onclick: async () => { if (!name.value.trim()) return name.focus(); await onSave({ name: name.value.trim(), color, ...(envBox ? { envToken: envBox.checked } : {}) }); m.close(); } }, saveLabel)));
   name.focus();
-  name.addEventListener('keydown', e => { if (e.key === 'Enter') m.root.querySelector('.primary').click(); });
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') m.root.querySelector('.save').click(); });
 }
 function openAddProfile() {
   profileForm({}, async data => {

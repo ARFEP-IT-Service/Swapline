@@ -1,6 +1,6 @@
 // Swapline – Hauptprozess: Fenster, Konten (Profile), Claude-Prozesse, Verlauf.
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, safeStorage } = require('electron');
-const { spawn, execFileSync } = require('node:child_process');
+const { spawn, execFile, execFileSync } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -170,10 +170,15 @@ function claudeExe() {
 // liest den Wert nie und speichert nichts – Claude Code liest ihn selbst. Je Konto einstellbar, ob die Variable weitergegeben
 // wird (Standard: nur das Standardkonto), damit weitere Konten ihre eigene Anmeldung behalten.
 const usesEnvToken = p => (p ? (typeof p.envToken === 'boolean' ? p.envToken : !!p.isDefault) : true);
-const hasEnvToken = () => !!process.env.CLAUDE_CODE_OAUTH_TOKEN; // nur „gesetzt?“ – der Inhalt wird nicht verwendet
+// Mehrere Konten: je Konto eine eigene Windows-Variable (Standardkonto CLAUDE_CODE_OAUTH_TOKEN, weitere
+// SWAPLINE_CLAUDE_TOKEN_<ID>); beim Start eines Chats bekommt Claude Code die des Kontos als CLAUDE_CODE_OAUTH_TOKEN.
+const tokenVar = p => (!p || p.isDefault ? 'CLAUDE_CODE_OAUTH_TOKEN' : 'SWAPLINE_CLAUDE_TOKEN_' + String(p.id).replace(/[^A-Za-z0-9]/g, '_').toUpperCase().slice(0, 60));
+const hasEnvToken = p => !!process.env[tokenVar(p)]; // nur „gesetzt?“
 function envFor(profile, { chat = false } = {}) {
   const env = { ...process.env };
-  if (!usesEnvToken(profile)) delete env.CLAUDE_CODE_OAUTH_TOKEN;
+  for (const k of Object.keys(env)) if (k.startsWith('SWAPLINE_CLAUDE_TOKEN_')) delete env[k]; // Tokens anderer Konten nie weitergeben
+  if (usesEnvToken(profile) && process.env[tokenVar(profile)]) env.CLAUDE_CODE_OAUTH_TOKEN = process.env[tokenVar(profile)];
+  else delete env.CLAUDE_CODE_OAUTH_TOKEN;
   // Variablen einer eventuell umgebenden Claude-Sitzung nicht vererben
   delete env.CLAUDECODE; delete env.CLAUDE_CODE_ENTRYPOINT; delete env.CLAUDE_CODE_SSE_PORT;
   // Recaps (Zusammenfassung „während du weg warst“) nur in Chat-Sitzungen – nicht bei auth/plugin/Modell-Abfragen
@@ -466,7 +471,51 @@ handle('profiles:status', async (_e, id) => {
   const p = profileById(id);
   if (!p) return { loggedIn: false };
   // envToken: dieses Konto bekommt die selbst gesetzte Umgebungsvariable (nur ja/nein, nie der Inhalt)
-  return { ...(await authStatus(p)), envToken: usesEnvToken(p) && hasEnvToken(), envTokenAvailable: hasEnvToken() };
+  return { ...(await authStatus(p)), envToken: usesEnvToken(p) && hasEnvToken(p), envTokenAvailable: hasEnvToken(p), tokenVar: tokenVar(p) };
+});
+// Token einstellen: Swapline schreibt ihn nur in die Windows-Benutzervariable des Kontos (und in die Umgebung dieses
+// Programms, damit neue Chats ihn sofort nutzen) – nicht in Einstellungen, Protokoll oder sonstwohin. Nur an diesem PC
+// (kein Kanal für gekoppelte Geräte). Der Wert geht über die Umgebung an PowerShell, nie über die Befehlszeile.
+const TOKEN_RE = /^sk-ant-[A-Za-z0-9_-]{20,500}$/;
+function setUserVar(name, value) {
+  return new Promise(resolve => {
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', "[Environment]::SetEnvironmentVariable($env:SW_NAME, $(if ($env:SW_VAL) { $env:SW_VAL } else { $null }), 'User')"],
+      { env: { ...process.env, SW_NAME: name, SW_VAL: value || '' }, windowsHide: true, timeout: 30000 }, err => resolve(!err));
+  });
+}
+handle('profiles:tokenSet', async (e, { id, token } = {}) => {
+  const p = profileById(id);
+  if (e?.remote || !p) return { error: tr('Ungültige Eingabe', 'Invalid input') };
+  const t = typeof token === 'string' ? token.trim() : '';
+  if (!TOKEN_RE.test(t)) return { error: tr('Das sieht nicht nach einem Token von „claude setup-token“ aus (beginnt mit sk-ant-).', 'This does not look like a token from “claude setup-token” (starts with sk-ant-).', 'Bu “claude setup-token” tarafından üretilmiş bir token gibi görünmüyor (sk-ant- ile başlar).') };
+  const name = tokenVar(p);
+  if (!(DEV && process.env.SWAPLINE_TEST_JS) && !(await setUserVar(name, t))) return { error: tr('Umgebungsvariable konnte nicht gesetzt werden', 'Could not set the environment variable') };
+  process.env[name] = t;
+  updateStore(s => { const x = s.profiles.find(y => y.id === id); if (x) x.envToken = true; });
+  logError(`Konto „${p.name}“: Token in Umgebungsvariable ${name} gesetzt`); // nur der Name, nie der Wert
+  return { ok: true, tokenVar: name };
+});
+handle('profiles:tokenClear', async (e, id) => {
+  const p = profileById(id);
+  if (e?.remote || !p) return { error: tr('Ungültige Eingabe', 'Invalid input') };
+  const name = tokenVar(p);
+  if (!(DEV && process.env.SWAPLINE_TEST_JS)) await setUserVar(name, '');
+  delete process.env[name];
+  logError(`Konto „${p.name}“: Token-Variable ${name} entfernt`);
+  return { ok: true };
+});
+// „claude setup-token“ in einem eigenen Fenster (Anthropics Ablauf; Swapline liest die Ausgabe nicht). PowerShell -NoExit,
+// damit das Fenster mit dem Token offen bleibt; der Pfad zu claude.exe geht über die Umgebung, nicht in den Befehl.
+handle('profiles:tokenCreate', (e, id) => {
+  const p = profileById(id);
+  const exe = claudeExe();
+  if (e?.remote || !p || !exe) return false;
+  if (DEV && process.env.SWAPLINE_TEST_JS) return true;
+  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const env = envFor(p); delete env.CLAUDE_CODE_OAUTH_TOKEN; env.SW_CLAUDE = exe;
+  spawn(ps, ['-NoExit', '-NoProfile', '-Command', '& $env:SW_CLAUDE setup-token'], { env, detached: true, windowsHide: false, stdio: 'ignore' }).unref();
+  return true;
 });
 
 // ---------- Anmeldung ----------

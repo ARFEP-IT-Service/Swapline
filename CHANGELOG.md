@@ -7,6 +7,16 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.23.0] – 2026-11-29
+
+- Neu: **Token direkt in Swapline einstellen** (Konten → Bearbeiten → „Anmeldung mit Token“): „Token erzeugen …“ öffnet
+  `claude setup-token` in einem eigenen Fenster, den Token dort kopieren, hier einfügen und „Übernehmen“. Swapline schreibt
+  ihn nur in die Windows-Umgebungsvariable des Kontos und speichert ihn nicht (nicht in den Einstellungen, nicht im
+  Protokoll); das Feld wird sofort geleert. Nur an diesem PC – gekoppelte Geräte können ihn weder setzen noch sehen.
+- Neu: **Token für mehrere Konten** – jedes Konto hat seine eigene Variable (Standardkonto `CLAUDE_CODE_OAUTH_TOKEN`,
+  weitere `SWAPLINE_CLAUDE_TOKEN_<ID>`); beim Start eines Chats bekommt Claude Code nur den Token dieses Kontos.
+  „Entfernen“ löscht die Variable wieder.
+
 ## [0.22.0] – 2026-11-29
 
 - Neu: **Anmeldung per Umgebungsvariable** `CLAUDE_CODE_OAUTH_TOKEN` (selbst gesetzt, z. B. nach `claude setup-token`) –

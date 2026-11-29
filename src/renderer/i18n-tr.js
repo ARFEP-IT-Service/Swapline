@@ -672,6 +672,20 @@ const TR = {
   'angemeldet über Umgebungsvariable CLAUDE_CODE_OAUTH_TOKEN': 'CLAUDE_CODE_OAUTH_TOKEN ortam değişkeniyle oturum açıldı',
   'Token aus Umgebungsvariable verwenden (CLAUDE_CODE_OAUTH_TOKEN)': 'Ortam değişkenindeki token\'ı kullan (CLAUDE_CODE_OAUTH_TOKEN)',
   'Für einen selbst gesetzten Token (z. B. nach „claude setup-token“). Swapline liest und speichert ihn nicht – Claude Code liest die Variable selbst. Aus: dieses Konto nutzt seine eigene Anmeldung. Gilt für neu gestartete Chats.': 'Kendiniz ayarladığınız bir token için (ör. “claude setup-token” sonrası). Swapline onu okumaz ve saklamaz – değişkeni Claude Code kendisi okur. Kapalı: bu hesap kendi oturumunu kullanır. Yeni başlatılan sohbetler için geçerlidir.',
+  'Token einfügen (sk-ant-…)': 'Token\'ı yapıştır (sk-ant-…)',
+  'Anmeldung mit Token (ein Jahr gültig)': 'Token ile oturum açma (bir yıl geçerli)',
+  'Token ist gesetzt (Windows-Variable {name}).': 'Token ayarlandı (Windows değişkeni {name}).',
+  'Kein Token gesetzt – das Konto nutzt die normale Anmeldung.': 'Token ayarlanmadı – hesap normal oturum açmayı kullanıyor.',
+  'Öffnet ein Fenster mit „claude setup-token“ – dort anmelden und den Token kopieren': '“claude setup-token” ile bir pencere açar – orada oturum açıp token\'ı kopyalayın',
+  'Token im neuen Fenster kopieren und hier einfügen': 'Token\'ı yeni pencerede kopyalayıp buraya yapıştırın',
+  'Token erzeugen …': 'Token oluştur …',
+  'Token gesetzt – gilt für neu gestartete Chats': 'Token ayarlandı – yeni başlatılan sohbetler için geçerli',
+  'Token dieses Kontos aus Windows entfernen?': 'Bu hesabın token\'ı Windows\'tan kaldırılsın mı?',
+  'Token entfernt': 'Token kaldırıldı',
+  'Token für dieses Konto verwenden': 'Bu hesap için token\'ı kullan',
+  'Swapline schreibt den Token nur in die Windows-Umgebungsvariable dieses Kontos und speichert ihn nicht. Jedes Konto hat seine eigene Variable. Nur an diesem PC – gekoppelte Geräte sehen ihn nicht.': 'Swapline token\'ı yalnızca bu hesabın Windows ortam değişkenine yazar ve saklamaz. Her hesabın kendi değişkeni vardır. Yalnızca bu bilgisayarda – eşleştirilmiş cihazlar onu göremez.',
+  'Das sieht nicht nach einem Token von „claude setup-token“ aus (beginnt mit sk-ant-).': 'Bu “claude setup-token” tarafından üretilmiş bir token gibi görünmüyor (sk-ant- ile başlar).',
+  'Umgebungsvariable konnte nicht gesetzt werden': 'Ortam değişkeni ayarlanamadı',
 };
 
 if (typeof module !== 'undefined') module.exports = TR;

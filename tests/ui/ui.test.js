@@ -323,6 +323,21 @@
   const st0 = await api.profiles.status(pid0);
   check('Konto: Umgebungsvariablen-Token nur als Schalter, Status ohne Inhalt', envOff === false && envBad === false && typeof st0.envTokenAvailable === 'boolean' && !JSON.stringify(ps).includes('abc123') && !('CLAUDE_CODE_OAUTH_TOKEN' in st0), JSON.stringify({ envOff, envBad, st0: Object.keys(st0) }));
   await api.profiles.update(pid0, { name: store.profiles[0].name, color: store.profiles[0].color, envToken: true });
+  // Token in Swapline einstellen: landet nur in der Windows-Variable des Kontos (im Test nur in der Umgebung), nie in den
+  // Einstellungen; jedes Konto hat seine eigene Variable
+  const TOK = 'sk-ant-oat01-' + 'TESTONLY'.repeat(6);
+  check('Token: Unsinn abgelehnt', !!(await api.profiles.tokenSet(pid0, 'hallo')).error && !!(await api.profiles.tokenSet(pid0, 'sk-ant-x y')).error);
+  const tset = await api.profiles.tokenSet(pid0, TOK);
+  const tst = await api.profiles.status(pid0);
+  const added = await api.profiles.add({ name: 'Zweitkonto-Token', color: '#22C55E' });
+  const p2 = added.profiles[added.profiles.length - 1];
+  const st2 = await api.profiles.status(p2.id);
+  check('Token: je Konto eigene Variable (Standardkonto CLAUDE_CODE_OAUTH_TOKEN), anderes Konto ohne Token', tset.ok && tst.envTokenAvailable && tst.envToken && tst.tokenVar === (store.profiles[0].isDefault ? 'CLAUDE_CODE_OAUTH_TOKEN' : 'SWAPLINE_CLAUDE_TOKEN_' + pid0.toUpperCase())
+    && /^SWAPLINE_CLAUDE_TOKEN_[A-Z0-9_]+$/.test(st2.tokenVar) && st2.tokenVar !== tst.tokenVar && !st2.envTokenAvailable, JSON.stringify({ tset, v1: tst.tokenVar, v2: st2.tokenVar, a2: st2.envTokenAvailable }));
+  check('Token: steht nirgends in Einstellungen oder Status', !JSON.stringify(await api.getStore()).includes('TESTONLY') && !JSON.stringify(tst).includes('TESTONLY'));
+  await api.profiles.remove(p2.id);
+  await api.profiles.tokenClear(pid0);
+  check('Token: entfernen', !(await api.profiles.status(pid0)).envTokenAvailable);
   // Einstellung „Kleine Aufgaben an günstigere Modelle abgeben“: nur true/false, Standard aus
   const hs0 = (await api.getStore()).settings.helpers;
   const hsBad = await api.setSettings({ helpers: 'ja' });
