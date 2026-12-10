@@ -68,6 +68,10 @@ contextBridge.exposeInMainWorld('api', {
   // Pfad einer per Drag & Drop abgelegten Datei (nur für vom Nutzer abgelegte File-Objekte)
   pathForFile: file => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   onEvent: cb => ipcRenderer.on('claude:event', (_e, d) => cb(d)),
+  // Chats, die ein gekoppeltes Gerät auf diesem PC führt
+  deviceChats: () => invoke('remote:deviceChats'),
+  onDeviceChat: cb => ipcRenderer.on('remote:deviceChat', (_e, d) => cb(d)),
+  onDeviceChatClosed: cb => ipcRenderer.on('remote:deviceChatClosed', (_e, d) => cb(d)),
   onUsage: cb => ipcRenderer.on('usage:update', (_e, d) => cb(d)),
   onStoreChanged: cb => ipcRenderer.on('store:changed', () => cb()),
   onLogin: cb => ipcRenderer.on('login:update', (_e, d) => cb(d)),

@@ -97,6 +97,18 @@
   check('Geräteliste zeigt das Recht „!“', (await api.remote.info()).host.devices[0].allowBang === true);
   check('„!“-Befehl vom Gerät mit Freigabe läuft am Haupt-PC', (await R('session:bash', { tab: bangTab, command: 'echo remote-bang' })) === true);
   check('„!“-Befehl vom Gerät nur in freigegebenen Ordnern', (await R('session:bash', { tab: { ...bangTab, id: 'bangtab2', cwd: 'C:\\Windows' }, command: 'echo nein' })) === false);
+  // Gerät-Chats am PC: erscheinen mit 📱, der PC kann sie weder beenden noch neu starten, Schließen blendet nur aus
+  const devChatId = 'r' + devId + 'bangtab1';
+  check('Gerät-Chat: PC kann ihn nicht beenden oder neu starten', (await api.session.close(devChatId)) === false && (await api.session.restart(devChatId)) === false);
+  addDeviceChat({ id: devChatId, from: 'Testhandy', profileId: 'test', cwd: WORK, sessionId: null });
+  const dct = tabs.find(x => x.id === devChatId);
+  renderList();
+  const dcItem = [...document.querySelectorAll('#list .item')].find(e => e.textContent.includes('📱 Testhandy'));
+  check('Gerät-Chat: erscheint am PC mit Gerätename, nicht gespeichert und nicht an Geräte gemeldet', !!dct && dct.deviceChat === 'Testhandy' && !!dcItem
+    && !JSON.parse(localStorage.getItem('swapline.tabs.v1') || '{"tabs":[]}').tabs.some(x => x.id === devChatId));
+  closeTab(devChatId);
+  addDeviceChat({ id: devChatId, from: 'Testhandy', profileId: 'test', cwd: WORK });
+  check('Gerät-Chat: Schließen blendet nur aus (kommt nicht ungefragt zurück)', !tabs.some(x => x.id === devChatId));
 
   try {
   // SSH-Server des Haupt-PCs für Geräte: nur mit Freigabe „SSH-Server“ (Adresse aus dem Dokumentationsbereich, nie erreichbar)

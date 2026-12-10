@@ -79,7 +79,7 @@ function saveTabs() {
   try {
     localStorage.setItem(LS_TABS, JSON.stringify({
       activeTabId, lastOpened,
-      tabs: tabs.filter(t => !t.mirror).map(t => ({ id: t.id, host: t.host || null, hostProjectId: t.hostProjectId || null, title: t.title, profileId: t.profileId, projectId: t.projectId, cwd: t.cwd, sessionId: t.sessionId, model: t.model, effort: t.effort, permissionMode: t.permissionMode, updated: t.updated, preview: t.preview })),
+      tabs: tabs.filter(t => !t.mirror && !t.deviceChat).map(t => ({ id: t.id, host: t.host || null, hostProjectId: t.hostProjectId || null, title: t.title, profileId: t.profileId, projectId: t.projectId, cwd: t.cwd, sessionId: t.sessionId, model: t.model, effort: t.effort, permissionMode: t.permissionMode, updated: t.updated, preview: t.preview })),
     }));
   } catch {}
 }
@@ -957,7 +957,7 @@ let publishTimer = null, lastPublished = '';
 function publishTabs() {
   clearTimeout(publishTimer);
   publishTimer = setTimeout(() => {
-    const list = tabs.filter(t => !t.host).map(t => ({ id: t.id, title: t.title, profileId: t.profileId, cwd: t.cwd, sessionId: t.sessionId, model: t.model, effort: t.effort, permissionMode: t.permissionMode, running: !!(t.running || bgRunning(t)), updated: t.updated, preview: t.preview, projectId: t.projectId || null }));
+    const list = tabs.filter(t => !t.host && !t.deviceChat).map(t => ({ id: t.id, title: t.title, profileId: t.profileId, cwd: t.cwd, sessionId: t.sessionId, model: t.model, effort: t.effort, permissionMode: t.permissionMode, running: !!(t.running || bgRunning(t)), updated: t.updated, preview: t.preview, projectId: t.projectId || null }));
     const json = JSON.stringify(list);
     if (json === lastPublished) return;
     lastPublished = json;
@@ -987,7 +987,7 @@ function renderList() {
         av,
         el('div', { class: 'meta' },
           el('div', { class: 'row1' }, el('span', { class: 'title' }, t.title || _('Neuer Chat')), el('span', { class: 'time' }, fmtTime(t.updated))),
-          el('div', { class: 'sub' }, t.host ? el('span', { class: 'host-tag' }, '🖥 ' + hostName(t.host) + ' · ') : '', t.preview || baseName(t.cwd))),
+          el('div', { class: 'sub' }, t.host ? el('span', { class: 'host-tag' }, '🖥 ' + hostName(t.host) + ' · ') : t.deviceChat ? el('span', { class: 'host-tag' }, '📱 ' + t.deviceChat + ' · ') : '', t.preview || baseName(t.cwd))),
         t.running ? el('span', { class: 'busy', title: _('arbeitet …') }) : bgRunning(t) ? el('span', { class: 'busy bg', title: _('Hintergrund-Aufgabe läuft …') }) : t.unread ? el('span', { class: 'unread' }) : null,
         el('button', { class: 'close', title: _('Chat schließen'), onclick: e => { e.stopPropagation(); closeTab(t.id); } }, icon(ICONS.x)));
     });
@@ -1141,8 +1141,9 @@ async function resumeFromHistory(h) {
 
 function closeTab(id) {
   const t = tabs.find(x => x.id === id);
-  if (t?.running && !t.mirror && !confirm(_('Claude arbeitet noch in diesem Chat. Trotzdem schließen?'))) return;
-  tapi(t).session.close(id);
+  if (t?.running && !t.mirror && !t.deviceChat && !confirm(_('Claude arbeitet noch in diesem Chat. Trotzdem schließen?'))) return;
+  if (t?.deviceChat) dismissedDeviceChats.add(id); // Chat des Geräts läuft weiter – hier nur ausblenden
+  else tapi(t).session.close(id);
   if (t?.mirror) dismissedMirrors.add(t.host + '|' + t.hostTab);
   tabs = tabs.filter(x => x.id !== id);
   if (activeTabId === id) activeTabId = null;
@@ -1864,6 +1865,7 @@ function scheduleStreamRender(t) {
 // nicht im Blick ist, oder nie; optional mit eigenem Ton. Klick holt Swapline nach vorne und öffnet den Chat.
 function notifyIfHidden(t, text) {
   if (!shownInPane(t.id)) { t.unread = true; renderList(); }
+  if (t.deviceChat) return; // Chat eines Geräts: dort wird benachrichtigt, hier nur als ungelesen markiert
   const mode = store.settings.notify || 'background';
   const inView = document.hasFocus() && shownInPane(t.id);
   if (!document.hasFocus()) api.attention(); // Taskleiste blinkt
@@ -1907,6 +1909,27 @@ api.onEvent(({ tabId, msg }) => {
   const t = tabs.find(x => x.id === tabId);
   if (t) ingest(t, msg);
 });
+// Chats, die ein gekoppeltes Gerät (z. B. das Handy) auf diesem PC führt: erscheinen hier live und lassen sich mitlesen,
+// beantworten und weiterschreiben. Schließen blendet sie nur aus; Einstellungen und Beenden bleiben beim Gerät.
+const dismissedDeviceChats = new Set();
+function addDeviceChat(m) {
+  if (!m || typeof m.id !== 'string' || dismissedDeviceChats.has(m.id)) return;
+  const t = tabs.find(x => x.id === m.id);
+  if (t) { if (!t.sessionId && m.sessionId) t.sessionId = m.sessionId; return; }
+  tabs.push(makeTab({ id: m.id, deviceChat: String(m.from || '?').slice(0, 40), projectId: null, title: '', profileId: m.profileId, cwd: m.cwd || '', sessionId: m.sessionId || null,
+    model: m.model || '', effort: m.effort || '', permissionMode: m.permissionMode || 'default', loaded: !m.sessionId }));
+  renderList();
+}
+api.onDeviceChat(addDeviceChat);
+api.onDeviceChatClosed(({ id } = {}) => {
+  const t = tabs.find(x => x.id === id && x.deviceChat);
+  if (!t) return;
+  tabs = tabs.filter(x => x !== t);
+  if (activeTabId === id) activeTabId = null;
+  panes.forEach((p, j) => { if (j !== focusedPane && p.tabId === id) { p.tabId = null; withPane(p, renderChat); } });
+  renderList(); renderChat();
+});
+api.deviceChats().then(list => (list || []).forEach(addDeviceChat)).catch(() => {});
 // Klick auf eine Windows-Benachrichtigung: passenden Chat öffnen
 // ---------- Updates ----------
 // Hinweis unten links, sobald eine neue Version verfügbar (bzw. im Modus „Automatisch“ geladen) ist;
@@ -2166,6 +2189,7 @@ function autosize() { const i = $('#input'); i.style.height = 'auto'; i.style.he
 async function changeTab(patch, note, t = currentTab()) {
   if (!t) return;
   if (t.mirror) { toast(_('Einstellungen dieses Chats ändert der Haupt-PC')); renderChat(); return; }
+  if (t.deviceChat) { toast(_('Einstellungen dieses Chats ändert das Gerät')); renderChat(); return; }
   if (t.running) { toast(_('Bitte warten, bis Claude fertig ist')); renderChat(); return; }
   Object.assign(t, patch);
   await tapi(t).session.restart(t.id);

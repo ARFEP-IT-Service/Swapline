@@ -691,6 +691,7 @@ const TR = {
   'Token gesetzt, aber Claude Code meldet noch keine Anmeldung – Token prüfen.': 'Token ayarlandı ama Claude Code henüz oturum bildirmiyor – token\'ı kontrol edin.',
   '1. „Token erzeugen …“ öffnet ein Fenster mit „claude setup-token“ – dort im Browser anmelden, dann zeigt das Fenster den Token. 2. Token kopieren, hier einfügen und „Übernehmen“.': '1. “Token oluştur …” “claude setup-token” ile bir pencere açar – orada tarayıcıda oturum açın, ardından pencere token\'ı gösterir. 2. Token\'ı kopyalayın, buraya yapıştırın ve “Uygula”ya tıklayın.',
   'Doch normal im Browser anmelden': 'Yine de tarayıcıda normal oturum aç',
+  'Einstellungen dieses Chats ändert das Gerät': 'Bu sohbetin ayarlarını cihaz değiştirir',
 };
 
 if (typeof module !== 'undefined') module.exports = TR;

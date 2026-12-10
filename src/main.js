@@ -304,8 +304,10 @@ handle('ext:action', async (_e, { profileId, action, id } = {}) => {
 // ---------- Sitzungen (ein Claude-Prozess pro Chat-Tab) ----------
 function send(tabId, msg) {
   const r = remoteTabs.get(tabId);
-  if (r) return remoteHost?.push(r.deviceId, 'claude', { tabId: r.tabId, msg });
+  if (r) remoteHost?.push(r.deviceId, 'claude', { tabId: r.tabId, msg });
+  // auch Chats, die ein Gerät hier führt, erscheinen live im Fenster dieses PCs (Gerät-Chat)
   if (win && !win.isDestroyed()) win.webContents.send('claude:event', { tabId, msg });
+  if (r) return;
   pushAttached(tabId, msg);
 }
 
@@ -860,7 +862,12 @@ handle('session:send', (_e, { tab: rawTab, content }) => {
   if (!s) s = startSession(tab);
   s.busy = true; // Claude arbeitet an einer Antwort (bis zum result)
   writeTo(tab.id, { type: 'user', message: { role: 'user', content: withBashContext(tab.id, content) } });
-  if (!_e?.remote) pushAttached(tab.id, { type: 'swapline_user', content: userEcho(content), from: os.hostname().slice(0, 40) });
+  if (!_e?.remote) {
+    const echo = { type: 'swapline_user', content: userEcho(content), from: os.hostname().slice(0, 40) };
+    pushAttached(tab.id, echo);
+    const r = remoteTabs.get(tab.id); // in einem Gerät-Chat am PC geschrieben: das Gerät sieht die Nachricht auch
+    if (r) remoteHost?.push(r.deviceId, 'claude', { tabId: r.tabId, msg: echo });
+  }
   return true;
 });
 // Antwort auf eine Berechtigungsanfrage. Nur offene Anfragen dieser CLI werden beantwortet; die Eingabe des
@@ -940,8 +947,9 @@ handle('session:bash', (_e, { tab: rawTab, command } = {}) => {
   return true;
 });
 // Einstellungen ändern -> Prozess beenden; die nächste Nachricht startet mit --resume neu
-handle('session:restart', (_e, tabId) => { stopSession(tabId); return true; });
-handle('session:close', (_e, tabId) => { stopSession(tabId); return true; });
+// Gerät-Chats gehören dem Gerät: am PC weder neu starten noch beenden (Schließen blendet sie dort nur aus)
+handle('session:restart', (_e, tabId) => { if (!_e?.remote && remoteTabs.has(tabId)) return false; stopSession(tabId); return true; });
+handle('session:close', (_e, tabId) => { if (!_e?.remote && remoteTabs.has(tabId)) return false; stopSession(tabId); return true; });
 // Übertragung eines Chats in ein anderes Konto – nur nach ausdrücklicher Bestätigung im Hauptprozess
 handle('session:moveProfile', (_e, { sessionId, cwd, fromProfileId, toProfileId } = {}) => {
   const from = profileById(fromProfileId), to = profileById(toProfileId);
@@ -1175,6 +1183,21 @@ function remoteStoreFor(dev) {
   };
 }
 const setView = (dev, patch) => saveDevices(getDevices().map(d => (d.id === dev.id ? { ...d, view: { ...d.view, ...patch } } : d)));
+// Gerät-Chats im Fenster dieses PCs: Eckdaten (keine Inhalte) beim Start und beim Ende
+function deviceChatMeta(dev, id, t) {
+  return { id, from: cleanName(dev.name, '?'), deviceId: dev.id, profileId: t.profileId, cwd: t.cwd || '', sessionId: t.sessionId || null, model: t.model || '', effort: t.effort || '', permissionMode: t.permissionMode || 'default' };
+}
+function deviceChatEvent(dev, id, t) { if (win && !win.isDestroyed()) win.webContents.send('remote:deviceChat', deviceChatMeta(dev, id, t)); }
+function deviceChatClosed(id) { if (win && !win.isDestroyed()) win.webContents.send('remote:deviceChatClosed', { id }); }
+handle('remote:deviceChats', e => {
+  if (e?.remote) return [];
+  const out = [];
+  for (const [k, v] of remoteTabs) {
+    const sess = sessions.get(k), dev = getDevices().find(d => d.id === v.deviceId);
+    if (sess && dev) out.push(deviceChatMeta(dev, k, sess.tab));
+  }
+  return out;
+});
 function hostTabId(dev, id) {
   if (typeof id !== 'string' || !/^[a-z0-9]{6,23}$/i.test(id)) return null; // mit Präfix höchstens 40 Zeichen (validTab)
   const h = 'r' + dev.id + id;
@@ -1428,7 +1451,13 @@ async function hostDispatch(dev, ch, args) {
         } else if (!folderAllowed(dev, t.cwd)) notShared(); // neue Chats nur in freigegebenen Projektordnern
       }
       const id = hostTabId(dev, t.id);
-      return id ? call(ch, { ...a0, tab: { ...t, id } }) : false;
+      if (!id) return false;
+      const ok = await call(ch, { ...a0, tab: { ...t, id } });
+      if (ok) { // im Fenster dieses PCs anzeigen: Chat (falls neu) und die Nachricht des Geräts
+        deviceChatEvent(dev, id, t);
+        if (win && !win.isDestroyed()) win.webContents.send('claude:event', { tabId: id, msg: { type: 'swapline_user', content: userEcho(a0.content), from: dev.name } });
+      }
+      return ok;
     }
     // „!“-Befehle laufen ohne Rückfrage – deshalb nur für Geräte mit dem eigenen Recht „!-Befehle“ (Standard: aus)
     case 'session:bash': {
@@ -1460,7 +1489,7 @@ async function hostDispatch(dev, ch, args) {
     case 'session:confirmBypass': { if (attachOf.has(dev.id + ':' + a0)) return !!dev.allowBypass; const id = hostTabId(dev, a0); return id ? call(ch, id) : false; }
     case 'session:close': {
       if (attachOf.has(dev.id + ':' + a0)) { detach(dev.id, a0); return true; } // nur austreten – der Chat läuft am Haupt-PC weiter
-      const id = hostTabId(dev, a0); if (!id) return false; const r = call(ch, id); remoteTabs.delete(id); return r;
+      const id = hostTabId(dev, a0); if (!id) return false; const r = call(ch, id); remoteTabs.delete(id); deviceChatClosed(id); return r;
     }
     default: return notAllowed();
   }
@@ -1843,7 +1872,7 @@ handle('remote:deviceSet', (_e, { id, allowBypass, allowBang, allowProjects, all
     if (v.deviceId !== id || !sess) continue;
     const t = sess.tab;
     const ok = t.ssh ? !!dev.allowServers && sshServers().some(x => x.id === t.ssh.id) : profileAllowed(dev, t.profileId) && (!contentLimited(dev) || (t.sessionId ? sessionAllowed(dev, t.profileId, t.sessionId) : folderAllowed(dev, t.cwd)));
-    if (!ok) { stopSession(k); remoteTabs.delete(k); }
+    if (!ok) { stopSession(k); remoteTabs.delete(k); deviceChatClosed(k); }
   }
   for (const [k, hostTab] of [...attachOf]) if (k.startsWith(id + ':') && !openTabsFor(dev).some(t => t.id === hostTab)) detach(id, k.slice(id.length + 1));
   if (allowBang === false) for (const [k, v] of remoteTabs) if (v.deviceId === id) stopBash(k);
@@ -1855,7 +1884,7 @@ handle('remote:deviceRemove', (_e, id) => {
   saveDevices(getDevices().filter(d => d.id !== id));
   remoteHost?.disconnect(id);
   detachDevice(id);
-  for (const [k, v] of remoteTabs) if (v.deviceId === id) { stopBash(k); stopSession(k); remoteTabs.delete(k); }
+  for (const [k, v] of remoteTabs) if (v.deviceId === id) { stopBash(k); stopSession(k); remoteTabs.delete(k); deviceChatClosed(k); }
   logError(`Fernzugriff: Gerät ${id} entfernt`);
   return remoteInfo();
 });

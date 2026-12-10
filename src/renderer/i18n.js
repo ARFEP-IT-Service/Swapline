@@ -684,4 +684,5 @@ const EN = {
   'Token gesetzt, aber Claude Code meldet noch keine Anmeldung – Token prüfen.': 'Token set, but Claude Code does not report a sign-in yet – check the token.',
   '1. „Token erzeugen …“ öffnet ein Fenster mit „claude setup-token“ – dort im Browser anmelden, dann zeigt das Fenster den Token. 2. Token kopieren, hier einfügen und „Übernehmen“.': '1. “Create token …” opens a window with “claude setup-token” – sign in in the browser there, then the window shows the token. 2. Copy the token, paste it here and click “Apply”.',
   'Doch normal im Browser anmelden': 'Sign in normally in the browser instead',
+  'Einstellungen dieses Chats ändert das Gerät': 'Settings of this chat are changed on the device',
 };

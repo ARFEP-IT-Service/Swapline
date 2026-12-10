@@ -7,6 +7,13 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.24.0] – 2026-12-10
+
+- Neu: **Chats vom Handy (oder einem anderen Gerät) erscheinen am Haupt-PC** – live, mit 📱 und dem Gerätenamen in der
+  Liste. Am PC lässt sich mitlesen, weiterschreiben und Rückfragen beantworten; das Gerät sieht die Nachrichten vom PC.
+  Schließen blendet den Chat am PC nur aus, Einstellungen und Beenden bleiben beim Gerät. Keine Benachrichtigungen am PC
+  für solche Chats (nur „ungelesen“).
+
 ## [0.23.1] – 2026-11-29
 
 - Behoben: **„Token erzeugen …“** tat nichts – das Fenster mit `claude setup-token` startete unter Windows gar nicht.
