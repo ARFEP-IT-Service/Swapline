@@ -1170,6 +1170,7 @@ async function loadOlder(t) {
 async function openTab(id) {
   const other = panes.findIndex((p, j) => j !== focusedPane && p.tabId === id);
   if (other >= 0) { focusPane(other); return; }
+  if (activeTabId !== id) stopSpeech(); // anderer Chat: Vorlesen beenden
   activeTabId = id;
   const t = currentTab();
   if (t) { lastOpened.all = t.id; if (t.projectId) lastOpened[t.projectId] = t.id; }
@@ -1204,6 +1205,8 @@ function setSeg() { document.querySelectorAll('#seg button').forEach(b => b.clas
 // ---------- Chatfenster ----------
 function renderChat() {
   const t = currentTab();
+  renderEditBar(); // Bearbeiten-Leiste gehört zum jeweiligen Chat
+  updateSpeechButtons();
   $('#empty').hidden = !!t;
   $('#chat-view').hidden = !t;
   $('#bgbar').hidden = true;
@@ -1347,11 +1350,12 @@ function setTyping(t) {
 
 function renderItem(t, it) {
   switch (it.kind) {
-    case 'me': return el('div', {}, el('div', { class: 'msg me' }, el('div', { class: 'bubble' },
+    case 'me': return el('div', { class: 'me-wrap' }, el('div', { class: 'msg me' }, el('div', { class: 'bubble' },
       it.images?.length ? el('div', { class: 'bubble-imgs' }, it.images.map(src => el('img', { src, alt: _('Bild') }))) : null,
       it.files?.length ? el('div', { class: 'bubble-files' }, it.files.map(n => el('span', {}, '📄 ' + n))) : null,
       emojiOn() ? emojify(it.text) : it.text)),
-      it.time ? el('div', { class: 'msg-time' }, msgTime(it.time) + (it.from ? ' · ' + _('von {name}', { name: it.from }) : '')) : null);
+      it.time || canEdit(t, it) ? el('div', { class: 'msg-time' }, it.time ? msgTime(it.time) + (it.from ? ' · ' + _('von {name}', { name: it.from }) : '') : '',
+        canEdit(t, it) ? el('button', { class: 'edit-msg', title: _('Bearbeiten und ab hier neu weitermachen'), onclick: () => startEdit(t, it) }, '✎ ' + _('Bearbeiten')) : null) : null);
     case 'ai': {
       const b = el('div', { class: 'bubble md' + (it.streaming ? ' streaming' : ''), html: md(it.streaming ? streamingMarkdown(it.text) : it.text) });
       if (!it.streaming) { enhanceCode(b); hydrateImages(t, b); }
@@ -1666,16 +1670,18 @@ function ingest(t, m, fromHistory = false) {
         if (!t.streamItem) { t.streamItem = { kind: 'ai', text: '', streaming: true, time: Date.now() }; appendItem(t, t.streamItem); setTyping(t); }
         t.streamItem.text += ev.delta.text;
         scheduleStreamRender(t);
+        feedSpeech(t, t.streamItem, false);
       }
       break;
     }
 
     case 'assistant': {
       if (m.parent_tool_use_id) break;
+      if (m.uuid) t.lastUuid = m.uuid;
       for (const block of m.message?.content || []) {
         if (block.type === 'text' && block.text?.trim()) {
-          if (t.streamItem) { t.streamItem.text = block.text; t.streamItem.streaming = false; refreshItem(t, t.streamItem); t.streamItem = null; }
-          else add({ kind: 'ai', text: block.text, time: fromHistory ? Date.parse(m.timestamp) || null : Date.now() });
+          if (t.streamItem) { const si = t.streamItem; si.text = block.text; si.streaming = false; refreshItem(t, si); t.streamItem = null; feedSpeech(t, si, true); }
+          else { const it = { kind: 'ai', text: block.text, time: fromHistory ? Date.parse(m.timestamp) || null : Date.now() }; add(it); if (!fromHistory) feedSpeech(t, it, true); }
           t.preview = block.text.replace(/\s+/g, ' ').slice(0, 90);
         } else if (block.type === 'tool_use') {
           if (block.name === 'AskUserQuestion') continue; // erscheint als Frage-Karte
@@ -1690,9 +1696,12 @@ function ingest(t, m, fromHistory = false) {
       const c = m.message?.content;
       if (typeof c === 'string') {
         const rest = takeBash(t, c, add, Date.parse(m.timestamp) || null);
-        if (!hiddenUserText(rest)) add({ kind: 'me', text: rest, time: Date.parse(m.timestamp) || null });
+        // anchor: letzte Nachricht davor – dort setzt „Bearbeiten“ wieder an
+        if (!hiddenUserText(rest)) add({ kind: 'me', text: rest, time: Date.parse(m.timestamp) || null, anchor: t.lastUuid || null });
+        if (m.uuid && !m.parent_tool_use_id) t.lastUuid = m.uuid;
         break;
       }
+      if (m.uuid && !m.parent_tool_use_id) t.lastUuid = m.uuid;
       if (!Array.isArray(c)) break;
       for (const block of c) {
         if (block.type === 'tool_result') {
@@ -1732,6 +1741,7 @@ function ingest(t, m, fromHistory = false) {
     case 'result': {
       t.running = false;
       if (t.streamItem) { t.streamItem.streaming = false; t.streamItem = null; }
+      if (!fromHistory && t === currentTab() && !speech.pending) talkAfterSpeech(); // Gesprächsmodus: wieder zuhören
       const secs = ((m.duration_ms || 0) / 1000).toFixed(1);
       // Kosten dieser Antwort (Zuwachs, vom Hauptprozess berechnet) – total_cost_usd ist der Stand der ganzen Sitzung
       const c1 = typeof m.swapline_cost_delta === 'number' ? m.swapline_cost_delta : null;
@@ -1931,6 +1941,84 @@ api.onDeviceChatClosed(({ id } = {}) => {
 });
 api.deviceChats().then(list => (list || []).forEach(addDeviceChat)).catch(() => {});
 // Klick auf eine Windows-Benachrichtigung: passenden Chat öffnen
+// ---------- Vorlesen (Windows-Stimmen, offline) und Gesprächsmodus ----------
+// Antworten des gerade angezeigten Chats werden satzweise vorgelesen, sobald ein Satz fertig gestreamt ist. Code-Blöcke
+// werden nicht vorgelesen. Gesprächsmodus: nach dem Vorlesen startet die Windows-Spracheingabe; nach einer Sprechpause
+// wird automatisch gesendet. Alles im Fenster – keine Daten verlassen den PC für Sprache.
+const speakOn = () => store.settings.speak === true;
+const speech = { item: null, spoken: 0, pending: 0 };
+const talk = { on: false, timer: null, armed: false };
+function speechVoice() {
+  const vs = speechSynthesis.getVoices();
+  const want = (typeof LANG === 'string' ? LANG : 'de').slice(0, 2); // Sprache der Oberfläche
+  return vs.find(v => v.name === store.settings.voice) || vs.find(v => v.lang.toLowerCase().startsWith(want)) || vs[0] || null;
+}
+function speechText(s) {
+  return String(s)
+    .replace(/```[\s\S]*?```/g, ' ' + _('(Code-Block)') + ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, _('Link'))
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/[*_~|#]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function speakChunk(text) {
+  const u = new SpeechSynthesisUtterance(text);
+  const v = speechVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = store.settings.speakRate || 1;
+  speech.pending++;
+  u.onend = u.onerror = () => { speech.pending = Math.max(0, speech.pending - 1); if (!speech.pending) talkAfterSpeech(); };
+  speechSynthesis.speak(u);
+}
+// it: Antwort (wächst beim Streamen); final: Antwort komplett → Rest vorlesen
+function feedSpeech(t, it, final) {
+  if (!speakOn() || !it || t !== currentTab()) return;
+  if (speech.item !== it) { speech.item = it; speech.spoken = 0; }
+  const text = it.text || '';
+  let upto = text.length;
+  if (!final) {
+    let last = -1; const re = /[.!?…:](?=\s)|\n/g; let m;
+    while ((m = re.exec(text))) last = m.index + 1;
+    upto = last;
+  }
+  // nie mitten in einem offenen Code-Block abschneiden
+  const fences = [...text.slice(0, Math.max(0, upto)).matchAll(/```/g)];
+  if (fences.length % 2 === 1) upto = fences[fences.length - 1].index;
+  if (upto > speech.spoken) {
+    const chunk = speechText(text.slice(speech.spoken, upto));
+    speech.spoken = upto;
+    if (chunk) speakChunk(chunk);
+  }
+  if (final && !speech.pending) talkAfterSpeech();
+}
+function stopSpeech() { speech.item = null; speech.spoken = 0; speech.pending = 0; try { speechSynthesis.cancel(); } catch {} }
+function updateSpeechButtons() {
+  document.querySelectorAll('.speak-btn').forEach(b => { b.classList.toggle('on', speakOn()); b.textContent = speakOn() ? '🔊' : '🔈'; });
+  document.querySelectorAll('.talk-btn').forEach(b => b.classList.toggle('on', talk.on));
+}
+function setTalk(on) {
+  talk.on = !!on; clearTimeout(talk.timer); talk.armed = false;
+  if (talk.on && !speakOn()) api.setSettings({ speak: true }).then(r => { store = r; updateSpeechButtons(); });
+  if (talk.on) { toast(_('Gesprächsmodus an – sprich nach dem Signal; nach einer kurzen Pause wird gesendet')); startListening(); }
+  updateSpeechButtons();
+}
+async function startListening() {
+  const t = currentTab();
+  if (!talk.on || !t || t.running) return;
+  const input = $('#input'); input.focus();
+  talk.armed = true;
+  if (!(await api.dictate())) { toast(_('Spracheingabe konnte nicht gestartet werden – alternativ Windows + H drücken.')); }
+}
+// Nach dem Vorlesen der fertigen Antwort wieder zuhören
+function talkAfterSpeech() { const t = currentTab(); if (talk.on && t && !t.running) setTimeout(startListening, 400); }
+// Diktierter Text: nach 2,5 s ohne Änderung automatisch senden
+function talkInput() {
+  if (!talk.on || !talk.armed) return;
+  clearTimeout(talk.timer);
+  talk.timer = setTimeout(() => { if (talk.on && $('#input').value.trim()) { talk.armed = false; sendMessage(); } }, 2500);
+}
 // ---------- Updates ----------
 // Hinweis unten links, sobald eine neue Version verfügbar (bzw. im Modus „Automatisch“ geladen) ist;
 // Details und Schalter in den Einstellungen
@@ -2077,6 +2165,7 @@ async function addFiles(fileList) {
 
 async function sendMessage() {
   const t = currentTab(); if (!t) return;
+  stopSpeech();
   const input = $('#input');
   let text = input.value.trim();
   // Swapline-eigene Befehle (/clear, /model …) direkt ausführen
@@ -2107,11 +2196,40 @@ async function sendMessage() {
   if (!t.title) t.title = text.replace(/\s+/g, ' ').slice(0, 60);
   t.preview = text.replace(/\s+/g, ' ').slice(0, 90);
   t.updated = Date.now();
-  appendItem(t, { kind: 'me', text, time: Date.now(), images: imgs.map(a => `data:${a.media};base64,${a.data}`), files: files.map(f => f.name) });
+  // Nachricht bearbeiten: Chat ab der alten Stelle neu weiter (eigener Zweig, spätere Nachrichten verworfen)
+  const edit = t.editFrom;
+  if (edit) {
+    t.editFrom = null; renderEditBar();
+    const idx = t.items.indexOf(edit);
+    if (idx >= 0) t.items = t.items.slice(0, idx);
+    await tapi(t).session.restart(t.id);
+    if (edit.anchor && t.sessionId) t.resumeAt = edit.anchor; else t.sessionId = null; // erste Nachricht: ganz neu
+    t.lastUuid = edit.anchor || null;
+    rerenderTab(t);
+  }
+  appendItem(t, { kind: 'me', text, time: Date.now(), images: imgs.map(a => `data:${a.media};base64,${a.data}`), files: files.map(f => f.name), anchor: t.lastUuid || null });
   t.running = true; setTyping(t); updateComposer();
   saveTabs(); renderList();
   $('#ch-title').textContent = t.title;
   await claudeSend(t, content);
+  if (t.resumeAt) { delete t.resumeAt; saveTabs(); } // gilt nur für den Start dieses Zweigs
+}
+// „Bearbeiten“ an einer eigenen Nachricht: Text ins Eingabefeld, beim Senden geht der Chat ab dieser Stelle neu weiter
+const canEdit = (t, it) => it.kind === 'me' && it.anchor !== undefined && !t.host && !t.mirror && !t.deviceChat;
+function startEdit(t, it) {
+  if (t.running) return toast(_('Bitte warten, bis Claude fertig ist'));
+  t.editFrom = it;
+  const input = $('#input');
+  input.value = it.text || ''; autosize(); input.focus();
+  renderEditBar();
+}
+function renderEditBar() {
+  const t = currentTab();
+  let bar = $('#edit-bar');
+  if (!t?.editFrom) { bar?.remove(); return; }
+  if (!bar) { bar = el('div', { id: 'edit-bar', class: 'edit-bar' }); $('#composer').before(bar); }
+  fill(bar, el('span', {}, '✎ ' + _('Nachricht bearbeiten – beim Senden geht der Chat ab hier neu weiter (spätere Nachrichten fallen weg, Dateiänderungen von Claude bleiben).')),
+    el('button', { class: 'ghost small', onclick: () => { t.editFrom = null; $('#input').value = ''; autosize(); renderEditBar(); } }, _('Abbrechen')));
 }
 async function runBang(t, text) {
   const command = text.slice(1).trim();
@@ -2181,7 +2299,7 @@ async function summaryChat(t = currentTab()) {
   t.running = true; t.updated = Date.now(); setTyping(t); updateComposer(); saveTabs(); renderList();
   await claudeSend(t, CLAUDE_TEXT.summary);
 }
-const plainTab = t => ({ id: t.id, hostTab: t.hostTab, profileId: t.profileId, cwd: t.cwd, sessionId: t.sessionId, model: t.model, effort: t.effort, permissionMode: t.permissionMode });
+const plainTab = t => ({ id: t.id, hostTab: t.hostTab, profileId: t.profileId, cwd: t.cwd, sessionId: t.sessionId, model: t.model, effort: t.effort, permissionMode: t.permissionMode, ...(t.resumeAt ? { resumeAt: t.resumeAt } : {}) });
 
 function autosize() { const i = $('#input'); i.style.height = 'auto'; i.style.height = Math.min(220, i.scrollHeight) + 'px'; }
 
@@ -2540,6 +2658,19 @@ function openSettings() {
     (() => { const cb = el('input', { type: 'checkbox', checked: store.settings.helpers === true }); cb.onchange = async () => { store = await api.setSettings({ helpers: cb.checked }); toast(_('Gilt für neu gestartete Chats')); };
       return el('div', {}, el('label', { class: 'row', style: 'margin:6px 0 2px' }, cb, _('Kleine Aufgaben an günstigere Modelle abgeben')),
         el('p', { class: 'hint' }, _('Claude gibt leichte Aufgaben (Tests laufen lassen, suchen, Logs zusammenfassen) an Haiku und mittlere (kleine Änderungen, einfache Tests) an Sonnet ab – das spart Nutzung des großen Modells. Gleiches Konto und gleiche Rückfragen wie im Chat.'))); })(),
+    (() => {
+      const vs = speechSynthesis.getVoices();
+      const voice = el('select', {}, el('option', { value: '' }, _('Automatisch (Sprache der Oberfläche)')), ...vs.map(v => el('option', { value: v.name, selected: store.settings.voice === v.name }, `${v.name} (${v.lang})`)));
+      voice.onchange = async () => { store = await api.setSettings({ voice: voice.value }); };
+      const rate = el('input', { type: 'range', min: '0.5', max: '2', step: '0.1', value: String(store.settings.speakRate || 1), style: 'flex:1' });
+      rate.onchange = async () => { store = await api.setSettings({ speakRate: Number(rate.value) }); };
+      const sp = el('input', { type: 'checkbox', checked: speakOn() }); sp.onchange = async () => { store = await api.setSettings({ speak: sp.checked }); if (!sp.checked) stopSpeech(); updateSpeechButtons(); };
+      const test = el('button', { class: 'ghost', onclick: () => { stopSpeech(); speakChunk(_('So klingt Swapline, wenn es Antworten vorliest.')); } }, _('Probehören'));
+      return el('div', {}, el('label', { class: 'row', style: 'margin:6px 0 2px' }, sp, _('Antworten vorlesen (🔊 auch oben im Chat)')),
+        el('div', { class: 'row' }, el('span', { class: 'hint', style: 'width:70px' }, _('Stimme')), voice, test),
+        el('div', { class: 'row' }, el('span', { class: 'hint', style: 'width:70px' }, _('Tempo')), rate),
+        el('p', { class: 'hint' }, _('Windows-Stimmen, offline. Weitere Stimmen: Windows-Einstellungen → Zeit und Sprache → Sprache → Sprachpaket mit „Sprachausgabe“. 🎙 oben im Chat startet den Gesprächsmodus.')));
+    })(),
     el('label', { class: 'field' }, el('span', {}, _('Berechtigungen für neue Chats')), sel('permissionMode', [['default', _('Nachfragen')], ['acceptEdits', _('Änderungen erlauben')], ['plan', _('Nur planen')], ['bypassPermissions', _('Alles erlauben (--dangerously-skip-permissions)')]])),
     store.bypassAcknowledged ? el('div', { class: 'row' },
       el('span', { class: 'hint', style: 'flex:1' }, _('Die Warnung zu „Alles erlauben“ wurde bestätigt und erscheint nicht mehr.')),
@@ -2877,6 +3008,12 @@ function bindPane(root) {
     q('input').focus();
     if (!(await api.dictate())) toast(_('Spracheingabe konnte nicht gestartet werden – alternativ Windows + H drücken.'));
   };
+  // Vorlesen und Gesprächsmodus (Knöpfe in der Kopfzeile des Chats)
+  const ctl = q('ch-settings').parentElement;
+  const speakBtn = el('button', { class: 'icon-btn speak-btn', title: _('Antworten vorlesen (an/aus)'), onclick: async () => { store = await api.setSettings({ speak: !speakOn() }); if (!speakOn()) { stopSpeech(); setTalk(false); } updateSpeechButtons(); } }, '🔊');
+  const talkBtn = el('button', { class: 'icon-btn talk-btn', title: _('Gesprächsmodus: Antworten werden vorgelesen, danach hört Swapline wieder zu (Windows-Spracheingabe) und sendet nach einer Sprechpause'), onclick: () => setTalk(!talk.on) }, '🎙');
+  ctl.insertBefore(talkBtn, q('ch-settings')); ctl.insertBefore(speakBtn, talkBtn);
+  q('input').addEventListener('input', () => talkInput());
   q('btn-attach').onclick = async () => { const r = await api.pickAttachments(); if (r?.length) { attachments.push(...r); renderAttachments(); } };
   q('chat-view').addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); focusPane(panes.indexOf(paneByRoot(root))); $('#chat-view').classList.add('dropping'); } });
   q('chat-view').addEventListener('dragleave', e => { if (e.target === q('chat-view') || !e.relatedTarget) q('chat-view').classList.remove('dropping'); });

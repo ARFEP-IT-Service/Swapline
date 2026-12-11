@@ -131,6 +131,11 @@ if (!filter || 'helpers'.includes(filter)) { // Hilfsagenten (Haiku/Sonnet) nur 
   let agents = null; try { agents = JSON.parse(on[on.indexOf('--agents') + 1]); } catch {}
   const ok = !off.includes('--agents') && !!agents && agents['swapline-light']?.model === 'haiku' && agents['swapline-medium']?.model === 'sonnet'
     && Object.values(agents).every(a => a.description && a.prompt) && on[on.indexOf('--model') + 1] === 'opus';
+  const S1 = '11111111-1111-4111-8111-111111111111', A1 = '22222222-2222-4222-8222-222222222222';
+  const br = claudeArgs({ sessionId: S1, resumeAt: A1 }), noSess = claudeArgs({ resumeAt: A1 });
+  const brOk = br.join(' ').includes(`--resume ${S1} --resume-session-at ${A1} --fork-session`) && !noSess.includes('--resume-session-at');
+  if (brOk) passed++; else failed++;
+  console.log(`  ${brOk ? '✓' : '✕'} Bearbeiten: ab früherer Nachricht als eigener Zweig (--resume-session-at … --fork-session), nur mit Sitzung${brOk ? '' : '\n      ' + br.join(' ')}`);
   if (ok) passed++; else failed++;
   console.log(`  ${ok ? '✓' : '✕'} Hilfsagenten: nur mit Einstellung, Haiku für Leichtes, Sonnet für Mittleres, Hauptmodell bleibt${ok ? '' : '\n      ' + JSON.stringify(on)}`);
 }

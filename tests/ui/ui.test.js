@@ -344,6 +344,39 @@
   const hsOn = await api.setSettings({ helpers: true });
   check('Hilfsmodelle: Standard aus, nur Ja/Nein, einschaltbar', hs0 !== true && hsBad.settings.helpers !== 'ja' && hsOn.settings.helpers === true);
   await api.setSettings({ helpers: false });
+  // Eigene Nachricht bearbeiten: Anker = letzte Nachricht davor (aus dem Verlauf), Leiste und Abbrechen
+  const tEd = makeTab({ title: 'Bearbeiten', sessionId: '33333333-3333-4333-8333-333333333333' }); tabs.push(tEd);
+  ingest(tEd, { type: 'user', uuid: 'u1', message: { role: 'user', content: 'Erste Frage' } }, true);
+  ingest(tEd, { type: 'assistant', uuid: 'a1', message: { content: [{ type: 'text', text: 'Erste Antwort' }] } }, true);
+  ingest(tEd, { type: 'user', uuid: 'u2', message: { role: 'user', content: 'Zweite Frage' } }, true);
+  const mes = tEd.items.filter(x => x.kind === 'me');
+  check('Bearbeiten: erste Nachricht ohne Anker (neu), zweite setzt nach der ersten Antwort an', mes[0].anchor === null && mes[1].anchor === 'a1' && canEdit(tEd, mes[1]), JSON.stringify(mes.map(x => x.anchor)));
+  await openTab(tEd.id);
+  startEdit(tEd, mes[1]);
+  check('Bearbeiten: Text im Eingabefeld, Hinweisleiste sichtbar', $('#input').value === 'Zweite Frage' && !!$('#edit-bar'));
+  $('#edit-bar button').click();
+  check('Bearbeiten: Abbrechen leert Feld und Leiste', !tEd.editFrom && !$('#edit-bar') && $('#input').value === '');
+  check('Bearbeiten: nicht bei Chats eines Haupt-PCs oder Geräts', !canEdit({ host: 'x' }, mes[1]) && !canEdit({ deviceChat: 'Handy' }, mes[1]) && !canEdit({ mirror: true }, mes[1]));
+  tabs.splice(tabs.indexOf(tEd), 1);
+  // Vorlesen: satzweise während des Streamens, Code-Blöcke nicht, Rest am Ende; im Test wird nichts abgespielt
+  const said = [];
+  const realSpeak = speechSynthesis.speak.bind(speechSynthesis);
+  speechSynthesis.speak = u => { said.push(u.text); setTimeout(() => u.onend && u.onend(), 0); };
+  store = await api.setSettings({ speak: true, speakRate: 1.3 });
+  const badRate = await api.setSettings({ speakRate: 9 });
+  const tv = makeTab({ title: 'Vorlesen' }); tabs.push(tv); await openTab(tv.id);
+  const feed = d => ingest(tv, { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: d } } });
+  feed('Hallo Welt. Das ist ein'); const afterFirst = [...said];
+  feed(' Test! Hier Code:\n```js\nconst x = 1;'); const midCode = [...said];
+  feed('\n```\nFertig');
+  ingest(tv, { type: 'assistant', message: { content: [{ type: 'text', text: 'Hallo Welt. Das ist ein Test! Hier Code:\n```js\nconst x = 1;\n```\nFertig' }] } });
+  await sleep(50);
+  check('Vorlesen: erst fertige Sätze, nie mitten im Code, Rest am Ende', afterFirst.join('|') === 'Hallo Welt.' && !midCode.join(' ').includes('const') && said.join(' ').includes('(Code-Block)') && said.join(' ').endsWith('Fertig') && !said.join(' ').includes('const x'), JSON.stringify(said));
+  check('Vorlesen: Tempo nur 0,5–2', badRate.settings.speakRate === 1.3);
+  check('Vorlesen: Markdown wird zu Sprechtext', speechText('## Titel\n- **fett** und [Link-Text](https://x.y) `code`') === 'Titel fett und Link-Text code');
+  store = await api.setSettings({ speak: false });
+  speechSynthesis.speak = realSpeak;
+  tabs.splice(tabs.indexOf(tv), 1);
   // Von Claude geschriebene Datei: Vorschau im Chat (Markdown gerendert, nichts ausgeführt), Öffnen nur sicher
   const tw = makeTab({ title: 'Datei', cwd: WORK });
   const wItem = { kind: 'tool', name: 'Write', input: { file_path: WORK + '/notiz.md', content: '# Überschrift\n\nText <script>window.__xss=1</script><img src=x onerror="window.__xss=2">' }, result: 'ok' };

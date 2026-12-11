@@ -622,6 +622,9 @@ handle('settings:set', (_e, patch) => {
     else if (k === 'language' && LANGS.includes(v)) ok.language = v;
     else if (k === 'emoji' && typeof v === 'boolean') ok.emoji = v;
     else if (k === 'helpers' && typeof v === 'boolean') ok.helpers = v;
+    else if (k === 'speak' && typeof v === 'boolean') ok.speak = v; // Antworten vorlesen (Windows-Stimmen, im Fenster)
+    else if (k === 'voice' && typeof v === 'string' && v.length <= 120 && !/[ -]/.test(v)) ok.voice = v;
+    else if (k === 'speakRate' && typeof v === 'number' && v >= 0.5 && v <= 2) ok.speakRate = Math.round(v * 10) / 10;
     else if (k === 'permissionMode' && MODES.includes(v)) {
       if (v === 'bypassPermissions' && !confirmBypass()) return reject('Bypass nicht bestätigt');
       ok.permissionMode = v;
@@ -823,7 +826,8 @@ function validTab(t) {
   if (t.sessionId != null && !UUID_RE.test(t.sessionId)) return null;
   if (!isModel(t.model || '') || !EFFORTS.includes(t.effort || '') || !MODES.includes(t.permissionMode || 'default')) return null;
   if (t.cwd && !isAllowedCwd(t.cwd)) return null;
-  return { id: t.id, profileId: t.profileId, cwd: t.cwd || '', sessionId: t.sessionId || null, model: t.model || '', effort: t.effort || '', permissionMode: t.permissionMode || 'default' };
+  if (t.resumeAt != null && !(t.sessionId && UUID_RE.test(t.resumeAt))) return null;
+  return { id: t.id, profileId: t.profileId, cwd: t.cwd || '', sessionId: t.sessionId || null, model: t.model || '', effort: t.effort || '', permissionMode: t.permissionMode || 'default', ...(t.resumeAt ? { resumeAt: t.resumeAt } : {}) };
 }
 handle('session:confirmBypass', e => confirmBypass(e));
 // Warnung zu „Alles erlauben“ wieder einschalten (nur in diese sichere Richtung von der Oberfläche aus möglich)

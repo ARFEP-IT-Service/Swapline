@@ -692,6 +692,20 @@ const TR = {
   '1. „Token erzeugen …“ öffnet ein Fenster mit „claude setup-token“ – dort im Browser anmelden, dann zeigt das Fenster den Token. 2. Token kopieren, hier einfügen und „Übernehmen“.': '1. “Token oluştur …” “claude setup-token” ile bir pencere açar – orada tarayıcıda oturum açın, ardından pencere token\'ı gösterir. 2. Token\'ı kopyalayın, buraya yapıştırın ve “Uygula”ya tıklayın.',
   'Doch normal im Browser anmelden': 'Yine de tarayıcıda normal oturum aç',
   'Einstellungen dieses Chats ändert das Gerät': 'Bu sohbetin ayarlarını cihaz değiştirir',
+  'Bearbeiten und ab hier neu weitermachen': 'Düzenle ve buradan devam et',
+  '(Code-Block)': '(kod bloğu)',
+  'Link': 'bağlantı',
+  'Gesprächsmodus an – sprich nach dem Signal; nach einer kurzen Pause wird gesendet': 'Konuşma modu açık – sinyalden sonra konuşun; kısa bir aradan sonra gönderilir',
+  'Nachricht bearbeiten – beim Senden geht der Chat ab hier neu weiter (spätere Nachrichten fallen weg, Dateiänderungen von Claude bleiben).': 'Mesaj düzenleniyor – gönderildiğinde sohbet buradan devam eder (sonraki mesajlar kaldırılır, Claude\'un dosya değişiklikleri kalır).',
+  'Automatisch (Sprache der Oberfläche)': 'Otomatik (arayüz dili)',
+  'So klingt Swapline, wenn es Antworten vorliest.': 'Swapline yanıtları sesli okurken böyle duyulur.',
+  'Probehören': 'Dinle',
+  'Antworten vorlesen (🔊 auch oben im Chat)': 'Yanıtları sesli oku (🔊 sohbetin üstünde de)',
+  'Stimme': 'Ses',
+  'Tempo': 'Hız',
+  'Windows-Stimmen, offline. Weitere Stimmen: Windows-Einstellungen → Zeit und Sprache → Sprache → Sprachpaket mit „Sprachausgabe“. 🎙 oben im Chat startet den Gesprächsmodus.': 'Windows sesleri, çevrimdışı. Daha fazla ses: Windows Ayarları → Saat ve dil → Dil → “Metin okuma” içeren dil paketi. Sohbetin üstündeki 🎙 konuşma modunu başlatır.',
+  'Antworten vorlesen (an/aus)': 'Yanıtları sesli oku (aç/kapat)',
+  'Gesprächsmodus: Antworten werden vorgelesen, danach hört Swapline wieder zu (Windows-Spracheingabe) und sendet nach einer Sprechpause': 'Konuşma modu: yanıtlar sesli okunur, ardından Swapline yeniden dinler (Windows sesle yazma) ve konuşmada bir aradan sonra gönderir',
 };
 
 if (typeof module !== 'undefined') module.exports = TR;

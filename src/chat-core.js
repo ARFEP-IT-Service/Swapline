@@ -30,6 +30,8 @@ function claudeArgs(tab, { helpers = false } = {}) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
     '--permission-prompt-tool', 'stdio', '--include-partial-messages'];
   if (tab.sessionId) args.push('--resume', tab.sessionId);
+  // Nachricht bearbeiten: ab einer früheren Stelle neu weiter – als eigener Zweig (neue Sitzung), der alte Verlauf bleibt
+  if (tab.sessionId && tab.resumeAt) args.push('--resume-session-at', tab.resumeAt, '--fork-session');
   if (tab.model) args.push('--model', tab.model);
   // "Alles erlauben" = --dangerously-skip-permissions (keine Rückfragen, wie im Terminal)
   if (tab.permissionMode === 'bypassPermissions') args.push('--dangerously-skip-permissions');
@@ -143,7 +145,7 @@ function transcriptFromText(text) {
     if (!line.startsWith('{')) continue;
     let o; try { o = JSON.parse(line); } catch { continue; }
     if ((o.type === 'user' || o.type === 'assistant') && o.message && !o.isSidechain && !o.isMeta) {
-      out.push({ type: o.type, message: o.message, timestamp: o.timestamp, fromHistory: true });
+      out.push({ type: o.type, message: o.message, timestamp: o.timestamp, uuid: typeof o.uuid === 'string' ? o.uuid : undefined, fromHistory: true });
     } else if (o.type === 'system' && o.subtype === 'away_summary' && typeof o.content === 'string') {
       out.push({ type: 'system', subtype: 'away_summary', content: o.content, timestamp: o.timestamp, fromHistory: true });
     }

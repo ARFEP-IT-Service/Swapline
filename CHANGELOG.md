@@ -7,6 +7,17 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.25.0] – 2026-12-11
+
+- Neu: **Eigene Nachricht bearbeiten und ab dort neu weitermachen** – „✎ Bearbeiten“ unter einer eigenen Nachricht holt
+  den Text ins Eingabefeld; beim Senden geht der Chat ab dieser Stelle neu weiter (spätere Nachrichten fallen weg). Claude
+  Code legt dafür einen eigenen Zweig an (`--resume-session-at … --fork-session`), der alte Verlauf bleibt erhalten.
+  Dateiänderungen, die Claude schon gemacht hat, bleiben. Für Chats auf diesem PC.
+- Neu: **Antworten vorlesen** (🔊 oben im Chat) – live, Satz für Satz, sobald er fertig ist; Code-Blöcke werden nicht
+  vorgelesen. Windows-Stimmen, offline; Stimme und Tempo in den Einstellungen.
+- Neu: **Gesprächsmodus** (🎙 oben im Chat) – Antwort wird vorgelesen, danach startet die Windows-Spracheingabe; nach
+  einer Sprechpause von 2,5 s wird automatisch gesendet.
+
 ## [0.24.0] – 2026-12-10
 
 - Neu: **Chats vom Handy (oder einem anderen Gerät) erscheinen am Haupt-PC** – live, mit 📱 und dem Gerätenamen in der
