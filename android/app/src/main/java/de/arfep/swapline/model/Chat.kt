@@ -22,7 +22,8 @@ enum class AnswerKind { ALLOWED, ALWAYS, DENIED, PLAN_ACCEPTED, PLAN_REVISE, PLA
 data class Answer(val kind: AnswerKind, val detail: String = "")
 
 sealed class Item {
-    data class Me(val text: String, val time: Long?, val from: String = "", val images: Int = 0, val files: List<String> = emptyList()) : Item()
+    // anchor: letzte Nachricht davor (dort setzt „Bearbeiten“ an, null = erste Nachricht); editable: Anker bekannt
+    data class Me(val text: String, val time: Long?, val from: String = "", val images: Int = 0, val files: List<String> = emptyList(), val anchor: String? = null, val editable: Boolean = false) : Item()
     data class Ai(val text: String, val time: Long?, val streaming: Boolean = false) : Item()
     data class Tool(val id: String, val name: String, val input: JsonElement, val result: String? = null, val isError: Boolean = false, val images: List<String> = emptyList()) : Item()
     data class Perm(val requestId: String, val toolName: String, val input: JsonElement, val description: String, val suggestions: JsonElement?, val answer: Answer? = null) : Item()
@@ -188,6 +189,12 @@ class Chat(
     }
     fun clearFinishedTasks() { for ((id, t) in tasks.toMap()) if (!t.running) tasks.remove(id) }
     private var stream: Item.Ai? = null
+    // Nachricht bearbeiten: letzte bekannte Nachrichten-ID, gewählte eigene Nachricht, Startpunkt für den neuen Zweig
+    var lastUuid: String? = null
+    var editFrom by mutableStateOf<Item.Me?>(null)
+    var resumeAt: String? = null
+    // ab dieser eigenen Nachricht alles entfernen (vor dem erneuten Senden)
+    fun truncateFrom(item: Item) { val i = items.indexOf(item); if (i >= 0) while (items.size > i) items.removeAt(items.size - 1); stream = null }
 
     val mirror get() = hostTab != null
 
@@ -248,7 +255,7 @@ class Chat(
     fun addOwn(text: String, images: Int = 0, files: List<String> = emptyList()) {
         val now = System.currentTimeMillis()
         changeActivity(Activity(ActKind.THINKING))
-        add(Item.Me(text, now, images = images, files = files))
+        add(Item.Me(text, now, images = images, files = files, anchor = lastUuid, editable = true))
         running = true
         updated = now
         preview = text.replace(Regex("\\s+"), " ").take(90)
@@ -317,6 +324,7 @@ class Chat(
             }
             "assistant" -> {
                 if (m["parent_tool_use_id"].let { it != null && it !is JsonNull }) return null
+                m.str("uuid")?.let { lastUuid = it }
                 for (b in m.obj("message")?.arr("content").orEmpty()) {
                     val block = b as? JsonObject ?: continue
                     when (block.str("type")) {
@@ -339,7 +347,8 @@ class Chat(
             "user" -> {
                 val c = m.obj("message")?.get("content")
                 if (c is JsonPrimitive) {
-                    if (c.isString) { val rest = takeBash(c.content, timeOf(m)); if (!hiddenUserText(rest)) add(Item.Me(rest, timeOf(m))) }
+                    if (c.isString) { val rest = takeBash(c.content, timeOf(m)); if (!hiddenUserText(rest)) add(Item.Me(rest, timeOf(m), anchor = lastUuid, editable = true)) }
+                    if (m["parent_tool_use_id"].let { it == null || it is JsonNull }) m.str("uuid")?.let { lastUuid = it }
                     return null
                 }
                 val arr = (c as? JsonArray).orEmpty()
@@ -362,10 +371,11 @@ class Chat(
                         }
                         "text" -> if (fromHistory) {
                             val text = takeBash(block.str("text").orEmpty(), timeOf(m))
-                            if (!hiddenUserText(text)) add(Item.Me(text, timeOf(m), images = arr.count { (it as? JsonObject)?.str("type") == "image" }))
+                            if (!hiddenUserText(text)) add(Item.Me(text, timeOf(m), images = arr.count { (it as? JsonObject)?.str("type") == "image" }, anchor = lastUuid, editable = true))
                         }
                     }
                 }
+                if (m["parent_tool_use_id"].let { it == null || it is JsonNull }) m.str("uuid")?.let { lastUuid = it }
             }
             "control_request" -> {
                 val r = m.obj("request") ?: return null

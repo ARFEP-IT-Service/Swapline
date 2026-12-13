@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -87,6 +88,12 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit, onHosts: () -> Unit) {
 
             Section(tr("Eingabe", "Input"))
             SwitchRow(tr("Smileys in Emojis umwandeln", "Turn smileys into emojis"), ":D → 😄   ;) → 😉   <3 → ❤️", model.emojiEnabled, model::changeEmoji)
+            SwitchRow(tr("Antworten vorlesen", "Read answers aloud"), tr("Sprachausgabe des Handys, Satz für Satz – auch oben im Chat (Lautsprecher). Der Gesprächsmodus (Sprechblase) hört danach wieder zu.", "Phone text-to-speech, sentence by sentence – also at the top of the chat (speaker). Conversation mode listens again afterwards."), model.speakEnabled, model::changeSpeak)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Tempo", "Speed"), Modifier.width(70.dp))
+                androidx.compose.material3.Slider(model.speakRate, { model.changeSpeakRate(it) }, Modifier.weight(1f), valueRange = 0.5f..2f, steps = 14)
+                TextButton(onClick = { model.speaker.test(tr("So klingt Swapline, wenn es Antworten vorliest.", "This is how Swapline sounds when it reads answers aloud.")) }) { Text(tr("Probehören", "Preview")) }
+            }
 
             Section(tr("Berechtigungen", "Permissions"))
             val perms = buildList {

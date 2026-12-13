@@ -46,6 +46,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
@@ -147,6 +150,32 @@ fun ChatScreen(model: AppModel, chat: Chat, onBack: () -> Unit, onSettings: () -
     val attachments = remember(chat.id) { mutableStateListOf<Attach>() }
     val items = chat.items
     LaunchedEffect(chat.id) { model.open(chat) }
+    // Chat verlassen: Vorlesen beenden
+    androidx.compose.runtime.DisposableEffect(chat.id) { onDispose { model.speaker.stop() } }
+    // Gesprächsmodus: Antwort vorlesen, danach zuhören, nach einer Sprechpause automatisch senden
+    var talk by remember(chat.id) { mutableStateOf(false) }
+    var heard by remember(chat.id) { mutableStateOf("") }
+    var talkError by remember(chat.id) { mutableStateOf<String?>(null) }
+    var listenedFor by remember(chat.id) { mutableStateOf(-1) }
+    val (talkDict, talkToggle) = rememberDictation(model.onDeviceOnly, onText = { heard = it }, onError = { talkError = it; talk = false })
+    var wasListening by remember(chat.id) { mutableStateOf(false) }
+    LaunchedEffect(talkDict.listening) {
+        if (talkDict.listening) { wasListening = true; return@LaunchedEffect }
+        if (!wasListening) return@LaunchedEffect
+        wasListening = false
+        val said = heard.trim(); heard = ""
+        if (!talk) return@LaunchedEffect
+        if (said.isEmpty()) { talk = false; talkError = tr("Nichts gehört – Gesprächsmodus beendet", "Nothing heard – conversation mode ended") }
+        else scope.launch { model.send(chat, if (model.emojiEnabled) emojify(said) else said); list.scrollToItem(0) }
+    }
+    // nach der Antwort (und nach dem Vorlesen) wieder zuhören – einmal je Antwort
+    LaunchedEffect(talk, chat.running, model.speaker.speaking, items.size) {
+        if (talk && !chat.running && !model.speaker.speaking && !talkDict.listening && listenedFor != items.size && h?.connected == true) {
+            kotlinx.coroutines.delay(400)
+            listenedFor = items.size
+            talkToggle("")
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -162,6 +191,17 @@ fun ChatScreen(model: AppModel, chat: Chat, onBack: () -> Unit, onSettings: () -
                     }
                 },
                 actions = {
+                    IconButton(onClick = { model.changeSpeak(!model.speakEnabled); if (!model.speakEnabled) talk = false }) {
+                        Icon(if (model.speakEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff, tr("Antworten vorlesen (an/aus)", "Read answers aloud (on/off)"),
+                            tint = if (model.speakEnabled) Accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = {
+                        talkError = null
+                        if (talk) { talk = false; if (talkDict.listening) talkDict.stop() }
+                        else { if (!model.speakEnabled) model.changeSpeak(true); listenedFor = -1; talk = true }
+                    }) {
+                        Icon(Icons.Default.RecordVoiceOver, tr("Gesprächsmodus (an/aus)", "Conversation mode (on/off)"), tint = if (talk) Danger else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (chat.running) IconButton(onClick = { model.interrupt(chat) }) { Icon(Icons.Default.Stop, tr("Anhalten", "Stop")) }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
@@ -183,7 +223,7 @@ fun ChatScreen(model: AppModel, chat: Chat, onBack: () -> Unit, onSettings: () -
                 LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (chat.running) item(key = "typing") { Typing() }
                     items(items.size, key = { items.size - 1 - it }) { i ->
-                        ItemView(model, chat, items[items.size - 1 - i])
+                        ItemView(model, chat, items[items.size - 1 - i]) { m -> chat.editFrom = m; text = m.text }
                     }
                     // oben: ältere Nachrichten vom Haupt-PC nachladen
                     if (chat.olderFrom != null) item(key = "older") {
@@ -204,6 +244,15 @@ fun ChatScreen(model: AppModel, chat: Chat, onBack: () -> Unit, onSettings: () -
                 }
             }
             BgTaskBar(model, chat)
+            if (talk || talkError != null) Text(talkError ?: if (talkDict.listening) tr("🎙 Ich höre zu … nach einer Pause wird gesendet", "🎙 Listening … sent after a pause") else tr("🎙 Gesprächsmodus an", "🎙 Conversation mode on"),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 12.sp, color = if (talkError != null) Danger else Accent)
+            chat.editFrom?.let {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).border(1.dp, Accent, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("✎ Nachricht bearbeiten – beim Senden geht der Chat ab hier neu weiter (spätere Nachrichten fallen weg).", "✎ Editing message – when sent, the chat continues from here (later messages are dropped)."),
+                        Modifier.weight(1f), fontSize = 12.sp)
+                    TextButton(onClick = { chat.editFrom = null; text = "" }) { Text(tr("Abbrechen", "Cancel")) }
+                }
+            }
             var commands by remember(chat.id) { mutableStateOf<List<CmdOpt>>(emptyList()) }
             LaunchedEffect(chat.id, h?.connected) { if (h?.connected == true) commands = model.commands(h, chat.profileId) }
             // Befehle der App (wie am PC): vor denen des Kontos
@@ -359,7 +408,7 @@ private fun Composer(text: String, onText: (String) -> Unit, attachments: Mutabl
 private val timeFmt = DateFormat.getTimeInstance(DateFormat.SHORT)
 
 @Composable
-private fun ItemView(model: AppModel, chat: Chat, it: Item) {
+private fun ItemView(model: AppModel, chat: Chat, it: Item, onEdit: (Item.Me) -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     when (it) {
         is Item.Me -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
@@ -372,7 +421,10 @@ private fun ItemView(model: AppModel, chat: Chat, it: Item) {
                         Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
                 }
             }
-            it.time?.let { t -> Text(timeFmt.format(Date(t)), fontSize = 10.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp, top = 2.dp)) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (it.editable && !chat.mirror && !chat.running) Text("✎ " + tr("Bearbeiten", "Edit"), Modifier.clickable { onEdit(it) }.padding(end = 10.dp, top = 2.dp), fontSize = 11.sp, color = cs.onSurfaceVariant)
+                it.time?.let { t -> Text(timeFmt.format(Date(t)), fontSize = 10.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp, top = 2.dp)) }
+            }
         }
         is Item.Ai -> {
             val clip = LocalClipboardManager.current

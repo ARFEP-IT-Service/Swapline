@@ -3,6 +3,16 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von der Version der PC-App.
 Tags: `android-v<Version>`.
 
+## [0.14.0] – 2026-12-13
+
+- Neu: **Antworten vorlesen** (Lautsprecher oben im Chat) – Sprachausgabe des Handys, Satz für Satz, sobald er fertig ist;
+  Code-Blöcke werden nicht vorgelesen. Tempo und Probehören in den Einstellungen.
+- Neu: **Gesprächsmodus** (Sprechblase oben im Chat) – Antwort wird vorgelesen, danach hört das Handy zu und sendet nach
+  einer Sprechpause automatisch; wird nichts gesagt, endet der Modus.
+- Neu: **Eigene Nachricht bearbeiten** („✎ Bearbeiten“ unter der Nachricht) – der Chat geht ab dort als eigener Zweig neu
+  weiter, spätere Nachrichten fallen weg. Braucht Swapline am PC ab 0.25.0 bzw. Swapline Server ab 0.4.1.
+- Offene Chats von Swapline Server (ab 0.4.0) erscheinen live – ohne Änderung an der App.
+
 ## [0.13.0] – 2026-11-15
 
 - Neu: Dateien, die Claude anlegt, erscheinen direkt im Chat – Markdown gerendert, andere Dateien als Code, mit

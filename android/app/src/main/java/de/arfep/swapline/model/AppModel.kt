@@ -73,6 +73,14 @@ class AppModel(context: Context, private val notifier: Notifier) {
     var emojiEnabled by mutableStateOf(prefs.getBoolean("emoji", true))
         private set
     fun changeEmoji(on: Boolean) { emojiEnabled = on; prefs.edit().putBoolean("emoji", on).apply() }
+    // Antworten vorlesen (Sprachausgabe des Handys), Tempo
+    var speakEnabled by mutableStateOf(prefs.getBoolean("speak", false))
+        private set
+    var speakRate by mutableStateOf(prefs.getFloat("speakRate", 1f))
+        private set
+    val speaker by lazy { Speaker(context).also { it.rate = speakRate } }
+    fun changeSpeak(on: Boolean) { speakEnabled = on; prefs.edit().putBoolean("speak", on).apply(); if (!on) speaker.stop() }
+    fun changeSpeakRate(r: Float) { speakRate = r.coerceIn(0.5f, 2f); speaker.rate = speakRate; prefs.edit().putFloat("speakRate", speakRate).apply() }
 
     // Live-Status zeigen, solange Claude arbeitet – nicht für den Chat, den man gerade offen vor sich hat
     fun updateLive(c: Chat) {
@@ -229,6 +237,10 @@ class AppModel(context: Context, private val notifier: Notifier) {
                 val msg = o["msg"] as? JsonObject ?: return
                 val notice = chat.ingest(msg)
                 updateLive(chat)
+                // Vorlesen: nur der offene Chat, solange die App im Vordergrund ist
+                if (speakEnabled && visibleChatId == chat.id && foreground && msg.str("type") in setOf("stream_event", "assistant")) {
+                    (chat.items.lastOrNull() as? Item.Ai)?.let { a -> speaker.feed(chat.id, a.text, !a.streaming) }
+                }
                 if (notice != null) {
                     if (msg.str("type") == "result" || notice != Notice.DONE) saveChats()
                     if (visibleChatId != chat.id || !foreground) { chat.unread = true; notifier.notify(chat, host(chat.hostId) ?: h, notice) }
@@ -375,6 +387,7 @@ class AppModel(context: Context, private val notifier: Notifier) {
         else {
             put("profileId", c.profileId); put("cwd", c.cwd); put("sessionId", c.sessionId)
             put("model", c.model); put("effort", c.effort); put("permissionMode", c.permissionMode)
+            c.resumeAt?.let { put("resumeAt", it) } // Nachricht bearbeitet: neuer Zweig ab dieser Stelle
         }
     }
 
@@ -383,6 +396,15 @@ class AppModel(context: Context, private val notifier: Notifier) {
     // shown: was in der eigenen Sprechblase steht (z. B. „/summary“ statt des englischen Auftrags an Claude)
     suspend fun send(c: Chat, text: String, images: List<String> = emptyList(), docs: List<Pair<String, String>> = emptyList(), shown: String? = null): Boolean {
         val h = host(c.hostId) ?: return false
+        if (speakEnabled) speaker.stop()
+        // Nachricht bearbeiten: Chat am Haupt-PC beenden, ab der alten Stelle als eigener Zweig neu weiter
+        c.editFrom?.let { e ->
+            c.editFrom = null
+            c.truncateFrom(e)
+            runCatching { h.call("session:restart", JsonPrimitive(c.id)) }
+            if (e.anchor != null && c.sessionId != null) c.resumeAt = e.anchor else c.sessionId = null
+            c.lastUuid = e.anchor
+        }
         c.addOwn(shown ?: text, images.size, docs.map { it.first })
         updateLive(c)
         // Dokumente zuerst auf den Haupt-PC (je bis 25 MB, über Mobilfunk evtl. langsam) – Claude bekommt die Pfade
@@ -402,6 +424,7 @@ class AppModel(context: Context, private val notifier: Notifier) {
         }
         val content = messageContent(text, images, paths)
         val ok = runCatching { h.call("session:send", buildJsonObject { put("tab", tabJson(c)); put("content", content) }) }
+        c.resumeAt = null // gilt nur für den Start des neuen Zweigs
         val sent = ok.getOrNull().let { it is JsonPrimitive && it.booleanOrNull == true }
         if (!sent) {
             c.running = false
