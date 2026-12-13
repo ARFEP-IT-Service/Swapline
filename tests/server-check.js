@@ -1,23 +1,33 @@
-// Swapline Server (server/): der echte Dienst mit nachgebautem Claude Code (tests/fake-claude.js) in einem Testordner –
-// Koppeln mit Bestätigung im Terminal, Stand, Chat mit Rückfrage, Verlauf, „!“-Befehle, Upload, Ordner, Vermittler-Code.
-// Nur 127.0.0.1. Wird von tests/run.js gestartet, Ergebnis als JSON.
+// Swapline Server (rust/swapline-server): das echte Programm mit nachgebautem Claude Code (tests/fake-claude.js) in einem
+// Testordner – Koppeln mit Bestätigung im Terminal, Stand, Chat mit Rückfrage, Verlauf, „!“-Befehle, Upload, Ordner,
+// Vermittler-Code. Gegenstelle ist der Fernzugriff von Swapline am PC (src/remote.js) – wie Handy und Zweit-PC.
+// Nur 127.0.0.1, nur Linux (Unix-Socket). Programm: $SWAPLINE_SERVER_BIN oder rust/swapline-server/target/release.
+// Wird von tests/run.js gestartet, Ergebnis als JSON.
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const BIN = process.env.SWAPLINE_SERVER_BIN || path.join(__dirname, '..', 'rust', 'swapline-server', 'target', 'release', 'swapline-server');
+if (process.platform === 'win32' || !fs.existsSync(BIN)) {
+  process.stdout.write(JSON.stringify([{ name: 'Server: übersprungen (nur Linux, Programm gebaut: ' + fs.existsSync(BIN) + ')', ok: process.platform === 'win32', detail: BIN }]));
+  process.exit(0);
+}
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swapline-server-test-'));
 process.env.SWAPLINE_SERVER_DIR = path.join(tmp, 'config');
 process.env.SWAPLINE_SERVER_CLAUDE = path.join(__dirname, 'fake-claude.js');
+process.env.SWAPLINE_SERVER_NODE = process.execPath;
+process.env.SWAPLINE_SERVER_PORT = '0';
 process.env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude');
 const work = path.join(tmp, 'projekt');
 fs.mkdirSync(work, { recursive: true });
 
 const root = path.join(__dirname, '..');
 const remote = require(path.join(root, 'src', 'remote.js'));
-const C = require(path.join(root, 'server', 'lib', 'config.js'));
-const { startDaemon } = require(path.join(root, 'server', 'lib', 'daemon.js'));
+const controlPath = () => path.join(process.env.SWAPLINE_SERVER_DIR, 'control.sock');
 const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail: String(detail) });
 const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise(r => setTimeout(r, 30)); } return false; };
@@ -25,7 +35,7 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
 // Befehlszeile nachbauen: Zeilen an den Steuer-Socket, Antworten sammeln
 function ctl(onMsg) {
   return new Promise((resolve, reject) => {
-    const s = net.connect(C.controlPath(), () => resolve(s));
+    const s = net.connect(controlPath(), () => resolve(s));
     s.on('error', reject);
     let buf = '';
     s.setEncoding('utf8');
@@ -35,10 +45,13 @@ function ctl(onMsg) {
 async function op(o) { let r; const p = new Promise(x => { r = x; }); const s = await ctl(m => r(m)); s.write(JSON.stringify(o) + '\n'); const m = await p; s.end(); return m; }
 
 (async () => {
-  const d = startDaemon({ port: 0 });
+  let serverLog = '';
+  const d = spawn(BIN, ['run'], { env: process.env, stdio: ['ignore', 'ignore', 'pipe'] });
+  d.stderr.on('data', x => { serverLog = (serverLog + x).slice(-20000); });
   try {
-    const port = await d.start();
-    check('Server: Dienst startet', port > 0, port);
+    await until(async () => { try { return (await op({ op: 'status' })).ok; } catch { return false; } }, 10000);
+    const port = (await op({ op: 'status' })).port;
+    check('Server: Dienst startet', port > 0, port + ' ' + serverLog.slice(-300));
 
     // Ohne „pair“ im Terminal: keine Kopplung möglich
     let early = ''; try { await remote.pair({ address: '127.0.0.1', port, code: '0'.repeat(26), name: 'x' }); } catch (e) { early = e.message; }
@@ -195,9 +208,8 @@ async function op(o) { let r; const p = new Promise(x => { r = x; }); const s = 
     client.use(null);
 
     // „swapline-server pair“ als Befehl (0.3.1 stürzte beim Bestätigen ab: „readline was closed“)
-    const { spawn } = require('node:child_process');
     const cliPair = async (input, name) => {
-      const cli = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'swapline-server.js'), 'pair'], { env: process.env });
+      const cli = spawn(BIN, ['pair'], { env: process.env });
       let out = '';
       cli.stdout.on('data', x => { out += x; }); cli.stderr.on('data', x => { out += x; });
       await until(() => /Code: [0-9A-Z-]+/.test(out), 10000);
@@ -212,23 +224,52 @@ async function op(o) { let r; const p = new Promise(x => { r = x; }); const s = 
     const pb = await cliPair('', 'CLI-Leer');
     check('Server: „swapline-server pair“ – Eingabe endet vor der Antwort → abgelehnt, kein Absturz', !pb.ok && pb.exit === 1 && !pb.crashed && !(await op({ op: 'status' })).devices.some(x => x.name === 'CLI-Leer'), JSON.stringify(pb));
 
-    // „swapline-server update“: Auswahl des Releases und Prüfsummen (ohne Netz)
-    const U = require(path.join(__dirname, '..', 'server', 'lib', 'update.js'));
-    const dl = (tag, name) => ({ name, browser_download_url: `https://github.com/ARFEP-IT-Service/Swapline/releases/download/${tag}/${name}` });
-    const rel = (tag, v, extra = {}) => ({ tag_name: tag, draft: false, prerelease: false, assets: [dl(tag, `swapline-server-${v}.tar.gz`), dl(tag, 'SHA256SUMS.txt')], ...extra });
-    const list = [rel('server-v0.10.0', '0.10.0'), rel('server-v0.9.0', '0.9.0'), rel('v0.99.0', '0.99.0'), rel('relay-v9.0.0', '9.0.0'), rel('server-v1.0.0', '1.0.0', { draft: true })];
-    const pick = U.pickUpdate(list, '0.3.0');
-    check('Server-Update: neueste server-v… (10 > 9), keine PC-/Relay-Tags, keine Entwürfe', pick?.version === '0.10.0' && pick.pkg?.name === 'swapline-server-0.10.0.tar.gz', JSON.stringify(pick));
-    check('Server-Update: aktuelle oder ältere Version → nichts', U.pickUpdate(list, '0.10.0') === null && U.pickUpdate(list, '0.11.0') === null);
-    const foreign = [{ ...rel('server-v0.4.0', '0.4.0'), assets: [{ name: 'swapline-server-0.4.0.tar.gz', browser_download_url: 'https://evil.example/x.tar.gz' }, dl('server-v0.4.0', 'SHA256SUMS.txt')] }];
-    check('Server-Update: Paket nur aus dem eigenen GitHub-Release', U.pickUpdate(foreign, '0.3.0')?.pkg === null);
-    const h = 'ab'.repeat(32);
-    check('Server-Update: Prüfsumme aus SHA256SUMS.txt', U.hashFor(`${h}  swapline-server-0.4.0.tar.gz\n${'cd'.repeat(32)}  andere.tar.gz\n`, 'swapline-server-0.4.0.tar.gz') === h && U.hashFor('kaputt', 'x') === null);
-    check('Server-Update: Downloads nur von GitHub', U.allowedHost('github.com') && U.allowedHost('objects.githubusercontent.com') && !U.allowedHost('github.com.evil.example') && !U.allowedHost('example.com'));
+    // Über den Vermittler (relay/app/core.js): koppeln und verbinden ohne direkte Adresse, fremder dialKey abgelehnt
+    const { createRelay } = require(path.join(root, 'relay', 'app', 'core.js'));
+    const hex = n => require('node:crypto').randomBytes(n).toString('hex');
+    const hostId = JSON.parse(fs.readFileSync(cfgFile, 'utf8')).hostId;
+    const entry = { id: hex(4), name: 'Server', key: hex(32), hostId, approved: true };
+    const relay = createRelay({ getHosts: () => [entry] });
+    const relayPort = await relay.listen(0, '127.0.0.1');
+    try {
+      const code = 'srelay2.' + Buffer.from(JSON.stringify({ a: '127.0.0.1', p: relayPort, i: entry.id, k: entry.key })).toString('base64url');
+      await op({ op: 'relay', code });
+      const relayUp = await until(async () => (await op({ op: 'status' })).relay?.state === 'connected', 10000);
+      check('Server: beim Vermittler angemeldet', relayUp, JSON.stringify((await op({ op: 'status' })).relay));
+      let pr;
+      const gotR = new Promise(r => { pr = r; });
+      const ps = await ctl((m, sk) => {
+        if (m.code) pr(m);
+        if (m.event === 'confirm') sk.write(JSON.stringify({ op: 'confirm', id: m.id, ok: true, rights: {} }) + '\n');
+      });
+      ps.write(JSON.stringify({ op: 'pair' }) + '\n');
+      const infoR = await gotR;
+      check('Server: Kopplungslink nennt den Vermittler', infoR.link.includes('&r=' + encodeURIComponent('127.0.0.1:' + relayPort)) && infoR.link.includes('&h=' + hostId), infoR.link);
+      const pRel = await remote.pair({ addresses: [], port, code: infoR.code, name: 'Relay-Handy', relay: { address: '127.0.0.1', port: relayPort, hostId } });
+      ps.end();
+      check('Server: Kopplung über den Vermittler', pRel.via === 'relay' && /^[0-9a-f]{64}$/.test(pRel.dialKey || ''), JSON.stringify({ via: pRel.via }));
+      const cr = remote.createClient({ onEvent: () => {}, onStatus: () => {}, log: () => {} });
+      cr.use({ id: 'hr', addresses: [], port, deviceId: pRel.deviceId, key: Buffer.from(pRel.key, 'base64'), relay: { address: '127.0.0.1', port: relayPort, hostId, dialKey: pRel.dialKey } });
+      const upR = await until(() => cr.state === 'connected', 10000);
+      const stR = upR ? await cr.call('store:get', []) : null;
+      check('Server: Verbindung über den Vermittler (Ende-zu-Ende TLS-PSK)', upR && cr.via === 'relay' && stR?.reach?.relay?.dialKey === pRel.dialKey, cr.state + ' ' + cr.via);
+      cr.use(null);
+      const bad = remote.createClient({ onEvent: () => {}, onStatus: () => {}, log: () => {} });
+      bad.use({ id: 'hb', addresses: [], port, deviceId: pRel.deviceId, key: Buffer.from(pRel.key, 'base64'), relay: { address: '127.0.0.1', port: relayPort, hostId, dialKey: hex(32) } });
+      await new Promise(r => setTimeout(r, 2500));
+      check('Server: fremder dialKey über den Vermittler abgelehnt', bad.state !== 'connected', bad.state);
+      bad.use(null);
+      await op({ op: 'device-remove', device: 'Relay-Handy' });
+      await op({ op: 'relay', code: null });
+    } finally { relay.close(); }
+
+    // „swapline-server update“ (Release-Auswahl, Prüfsummen, nur GitHub): Unit-Tests in rust/swapline-server (cargo test)
+    const ver = require('node:child_process').spawnSync(BIN, ['version'], { encoding: 'utf8' }).stdout.trim();
+    check('Server: Version des Programms', /^\d+\.\d+\.\d+$/.test(ver), ver);
   } catch (e) {
-    check('Server-Test', false, e.stack || e.message);
+    check('Server-Test', false, (e.stack || e.message) + '\n' + serverLog.slice(-2000));
   } finally {
-    d.stop();
+    d.kill('SIGTERM');
     setTimeout(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} process.stdout.write(JSON.stringify(results)); process.exit(0); }, 300);
   }
 })();

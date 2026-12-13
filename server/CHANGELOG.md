@@ -3,6 +3,18 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von Swapline am PC, der Android-App und
 Swapline Relay. Tags: `server-v<Version>`.
 
+## [0.5.0] – 2026-12-13
+
+- **Neu geschrieben in Rust:** Swapline Server ist jetzt ein einzelnes, statisch gebautes Programm (rund 9 MB) für
+  x86_64 und ARM64 – **Node.js wird nicht mehr gebraucht**. Weniger Speicher, schneller Start, keine Abhängigkeiten auf
+  dem Server.
+- Gleiches Protokoll und gleiche Dateien: Handy, Swapline am PC und Swapline Relay merken keinen Unterschied, gekoppelte
+  Geräte und Einstellungen (`~/.config/swapline-server`) bleiben – auch beim Update von 0.4.x mit
+  `swapline-server update`.
+- Gleiche Prüfungen wie bisher (Rückfragen, Ordner, Rechte „Alles erlauben“ und „!“, Upload-Grenzen, Bilder nur aus
+  freigegebenen Ordnern bzw. öffentlichen Adressen, Updates nur von GitHub mit Prüfsumme); alle Server-Tests laufen gegen
+  das neue Programm, dazu Koppeln und Verbinden über den Vermittler.
+
 ## [0.4.1] – 2026-12-13
 
 - Neu: **Nachricht bearbeiten** auch für Chats auf dem Server (Swapline für Android ab 0.14.0) – der Chat geht ab der

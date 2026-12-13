@@ -94,7 +94,7 @@ if (!filter || 'i18n'.includes(filter)) { // npm test -- i18n: nur diese Prüfun
   }
 }
 
-if (!filter || 'server'.includes(filter)) { // Swapline Server (server/): echter Dienst mit nachgebautem Claude Code
+if (!filter || 'server'.includes(filter)) { // Swapline Server (rust/swapline-server): echtes Programm mit nachgebautem Claude Code (nur Linux)
   console.log('\nserver');
   let results;
   try { results = JSON.parse(spawnSync(process.execPath, [path.join(__dirname, 'server-check.js')], { encoding: 'utf8', timeout: 600000 }).stdout); }

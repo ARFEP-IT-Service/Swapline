@@ -1,6 +1,6 @@
-// Gemeinsamer Kern für Swapline am PC (src/main.js) und den Server-Dienst (server/): was beide gleich machen müssen –
-// Nachrichten und Antworten an Claude prüfen, Startparameter der CLI, Sitzungsdateien lesen, Verlauf in Seiten.
-// Nur Node, keine Electron-Abhängigkeiten.
+// Kern von Swapline am PC (src/main.js): Nachrichten und Antworten an Claude prüfen, Startparameter der CLI,
+// Sitzungsdateien lesen, Verlauf in Seiten. Nur Node, keine Electron-Abhängigkeiten. Swapline Server (ab 0.5.0 in Rust,
+// rust/swapline-server/src/core.rs) macht dasselbe – Änderungen an den Prüfungen in beiden nachziehen.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');

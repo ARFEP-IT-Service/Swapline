@@ -5,9 +5,12 @@ die [Swapline-App](../android/README.md) auf dem Handy (oder Swapline auf einem 
 ganz ohne PC zu Hause. Gleiches Protokoll wie zwischen Handy und Swapline am PC: Ende-zu-Ende verschlüsselt (TLS-PSK),
 direkt oder über den [Vermittler](../relay/README.md).
 
+Ab 0.5.0 ist Swapline Server **ein einzelnes Programm** (in Rust geschrieben, statisch gebaut, rund 9 MB) – kein Node.js
+mehr nötig. Quelltext: [`rust/swapline-server`](../rust/swapline-server).
+
 ## Voraussetzungen
 
-- Linux mit systemd (z. B. Ubuntu, Debian), Node.js 20 oder neuer
+- Linux mit systemd (z. B. Ubuntu, Debian, Fedora) auf x86_64 oder ARM64 (aarch64, z. B. Raspberry Pi 4/5, ARM-VPS)
 - [Claude Code](https://claude.com/claude-code) installiert und **einmal `claude auth login`** als derselbe Benutzer
   (Swapline Server speichert und vermittelt keine Claude-Zugangsdaten – jeder nutzt sein eigenes Konto)
 
@@ -22,7 +25,11 @@ swapline-server pair                 # QR-Code mit der Swapline-App scannen, Kop
 ```
 
 Update: `swapline-server update` (ab 0.3.1; lädt die neueste Version von GitHub, prüft die Prüfsumme und installiert sie)
-– oder neues Paket entpacken und `./install.sh` erneut ausführen. Geräte und Einstellungen bleiben.
+– oder neues Paket entpacken und `./install.sh` erneut ausführen. Geräte und Einstellungen bleiben, auch beim Wechsel von
+0.4.x (Node.js) auf 0.5.0: gekoppelte Geräte verbinden sich ohne neue Kopplung. Node.js wird danach nicht mehr gebraucht.
+
+Selbst bauen (optional): `cargo build --release --manifest-path rust/swapline-server/Cargo.toml` – für ein statisches
+Programm mit `--target x86_64-unknown-linux-musl --features vendored-openssl` (braucht `musl-tools`, `perl`, `make`).
 
 **Erreichbarkeit:** entweder Port 47820/TCP in der Firewall des Servers öffnen, oder ohne offenen Port über den
 Vermittler: in *Swapline Relay* unter „Haupt-PCs“ einen Code für diesen Server erzeugen, `swapline-server relay <Code>`

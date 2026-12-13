@@ -1,0 +1,28 @@
+[package]
+name = "swapline-server"
+version = "0.5.0"
+edition = "2024"
+
+[features]
+# statisches Programm (musl): OpenSSL fest einbauen – läuft dann auf jedem Linux ohne passende libssl
+vendored-openssl = ["openssl/vendored"]
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+
+[dependencies]
+hex = "0.4.3"
+indexmap = "2.15.0"
+libc = "0.2.191"
+openssl = "0.10.82"
+openssl-probe = "0.2.2"
+qrcode = { version = "0.15.0", default-features = false }
+rand = "0.10.5"
+regex = "1.13.2"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+tokio = { version = "1.54.2", features = ["full"] }
+tokio-openssl = "0.6.5"
+url = "2.5.9"
