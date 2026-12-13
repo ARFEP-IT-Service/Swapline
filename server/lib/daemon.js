@@ -105,7 +105,9 @@ function startDaemon({ port } = {}) {
     if (!isModel(t.model || '') || !EFFORTS.includes(t.effort || '') || !MODES.includes(t.permissionMode || 'default')) return null;
     const cwd = typeof t.cwd === 'string' ? t.cwd : '';
     if (cwd && !cwdAllowed(cwd)) return null;
-    return { id: t.id, cwd, sessionId: t.sessionId || null, model: t.model || '', effort: t.effort || '', permissionMode: t.permissionMode || 'default' };
+    // Nachricht bearbeiten (Gerät): ab einer früheren Stelle als eigener Zweig weiter – nur mit Sitzung und gültiger ID
+    if (t.resumeAt != null && !(t.sessionId && UUID_RE.test(String(t.resumeAt)))) return null;
+    return { id: t.id, cwd, sessionId: t.sessionId || null, model: t.model || '', effort: t.effort || '', permissionMode: t.permissionMode || 'default', ...(t.resumeAt ? { resumeAt: t.resumeAt } : {}) };
   }
 
   function startSession(dev, tab) {

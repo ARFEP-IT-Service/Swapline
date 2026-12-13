@@ -3,6 +3,11 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von Swapline am PC, der Android-App und
 Swapline Relay. Tags: `server-v<Version>`.
 
+## [0.4.1] – 2026-12-13
+
+- Neu: **Nachricht bearbeiten** auch für Chats auf dem Server (Swapline für Android ab 0.14.0) – der Chat geht ab der
+  bearbeiteten Nachricht als eigener Zweig neu weiter.
+
 ## [0.4.0] – 2026-12-13
 
 - Neu: **Offene Chats für alle eigenen Geräte, live** (wie beim Haupt-PC in Swapline): Chats, die ein Gerät auf dem Server
