@@ -15,6 +15,14 @@ Ordner `licenses/` neben `Swapline Relay.exe`. Swapline Relay selbst hat keine n
 | Chromium (part of Electron) | as shipped with Electron 45.2.3 | Rendering engine of the window | BSD-3-Clause and the licenses of its third-party components | `licenses/Chromium-LICENSES.chromium.html` |
 | FFmpeg (`ffmpeg.dll`, part of Electron) | as shipped with Electron 45.2.3 | Media decoding inside Chromium (not used by the relay) | LGPL-2.1-or-later | `licenses/FFmpeg-LGPL-2.1.txt` |
 
+The background service `resources/swapline-relay.exe` (since 0.4.0) is written in Rust and statically links the
+Rust standard library (MIT OR Apache-2.0) and the crates listed in `licenses/rust/CRATES.md` (all MIT, Apache-2.0,
+Unlicense or Unicode-3.0 – permissive); their license texts are in `licenses/rust/<crate>-<version>/`.
+
+Der Hintergrunddienst `resources/swapline-relay.exe` (ab 0.4.0) ist in Rust geschrieben und enthält die
+Rust-Standardbibliothek sowie die in `licenses/rust/CRATES.md` aufgeführten Bibliotheken (alle freizügig lizenziert);
+deren Lizenztexte liegen in `licenses/rust/<Paket>-<Version>/`.
+
 Installer only (`Swapline-Relay-Setup-<version>.exe`) / nur im Installer:
 
 | Component | Version | Used for | License | Full text |

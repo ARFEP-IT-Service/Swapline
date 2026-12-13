@@ -34,15 +34,26 @@ async function serviceState() {
   try { return JSON.parse(out); } catch { return { task: null, firewall: false, firewallPort: '' }; }
 }
 
-// Wie der Dienst gestartet wird: Node der App (ELECTRON_RUN_AS_NODE) mit service.js – ohne Fenster, ohne Chromium
+// Der Dienst in Rust (ab 0.4.0): swapline-relay.exe liegt im Installer unter resources\ – ein kleines Programm ohne
+// Electron. Die Aufgabe startet es direkt mit dem Datenordner. Aus dem Quellcode: rust\swapline-relay\target\release.
+function rustExe() {
+  const packed = process.resourcesPath ? path.join(process.resourcesPath, 'swapline-relay.exe') : null;
+  if (packed && fs.existsSync(packed)) return packed;
+  const dev = path.join(__dirname, '..', '..', 'rust', 'swapline-relay', 'target', 'release', 'swapline-relay.exe');
+  return fs.existsSync(dev) ? dev : null;
+}
+// Wie der Dienst gestartet wird: execute/arg für die Windows-Aufgabe, exe für die Prozessprüfung beim Stoppen.
+// Ohne Rust-Programm wie bisher: Node der App (ELECTRON_RUN_AS_NODE) mit service.js – ohne Fenster, ohne Chromium.
 function launcher(exe = process.execPath) {
+  const rust = rustExe();
+  if (rust) return { rust: true, exe: rust, execute: rust, arg: `run --dir "${P.dataDir()}"`, argv: ['run', '--dir', P.dataDir()] };
   const svc = process.resourcesPath && fs.existsSync(path.join(process.resourcesPath, 'app.asar.unpacked', 'service.js'))
     ? path.join(process.resourcesPath, 'app.asar.unpacked', 'service.js')
     : path.join(__dirname, 'service.js');
   const q = s => "'" + s.replace(/'/g, "''") + "'";
   // „| Out-Null“: die .exe ist ein Fensterprogramm – ohne Pipe wartet PowerShell nicht, die Aufgabe endet sofort
   // und der Dienst beendet sich mit ihr (Neustart-Schleife alle 3 s in 0.1.0)
-  return { exe, svc, arg: `-NoProfile -NonInteractive -WindowStyle Hidden -Command "& { $env:ELECTRON_RUN_AS_NODE='1'; & ${q(exe)} ${q(svc)} | Out-Null }"` };
+  return { rust: false, exe, svc, execute: PS, arg: `-NoProfile -NonInteractive -WindowStyle Hidden -Command "& { $env:ELECTRON_RUN_AS_NODE='1'; & ${q(exe)} ${q(svc)} | Out-Null }"` };
 }
 
 async function setFirewall(port) {
@@ -96,13 +107,13 @@ async function install() {
     $dir = $env:SR_DIR
     $ls = (New-Object Security.Principal.SecurityIdentifier 'S-1-5-19').Translate([Security.Principal.NTAccount]).Value
     Unregister-ScheduledTask -TaskName $env:SR_TASK -Confirm:$false -ErrorAction SilentlyContinue
-    $action = New-ScheduledTaskAction -Execute $env:SR_PS -Argument $env:SR_ARG -WorkingDirectory $dir
+    $action = New-ScheduledTaskAction -Execute $env:SR_EXE -Argument $env:SR_ARG -WorkingDirectory $dir
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $principal = New-ScheduledTaskPrincipal -UserId $ls -LogonType ServiceAccount
     $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $env:SR_TASK -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Swapline Relay (Vermittler)' | Out-Null
     Start-ScheduledTask -TaskName $env:SR_TASK`,
-  { SR_DIR: P.dataDir(), SR_TASK: TASK, SR_PS: PS, SR_ARG: l.arg });
+  { SR_DIR: P.dataDir(), SR_TASK: TASK, SR_EXE: l.execute, SR_ARG: l.arg });
   await setFirewall(cfg.port);
 }
 
@@ -113,7 +124,8 @@ async function repair() {
     $t = Get-ScheduledTask -TaskName $env:SR_TASK -ErrorAction SilentlyContinue
     if ($t) { [string]$t.Actions[0].Execute + [char]10 + [string]$t.Actions[0].Arguments } else { '-' }`, { SR_TASK: TASK });
   if (cur === '-') return 'none';
-  if (cur === PS + '\n' + launcher().arg) return 'ok';
+  const l = launcher();
+  if (cur === l.execute + '\n' + l.arg) return 'ok'; // sonst (z. B. noch Electron-Dienst) auf den aktuellen Start umstellen
   await install();
   return 'repaired';
 }
@@ -131,7 +143,7 @@ async function stop() {
     if ($env:SR_PID) {
       $p = Get-Process -Id ([int]$env:SR_PID) -ErrorAction SilentlyContinue
       if ($p -and $p.Path -eq $env:SR_EXE) { Stop-Process -Id $p.Id -Force }
-    }`, { SR_TASK: TASK, SR_PID: pid ? String(pid) : '', SR_EXE: process.execPath });
+    }`, { SR_TASK: TASK, SR_PID: pid ? String(pid) : '', SR_EXE: launcher().exe });
 }
 async function restart() { await stop(); await new Promise(r => setTimeout(r, 1500)); await start(); }
 

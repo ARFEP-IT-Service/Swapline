@@ -11,7 +11,7 @@
     "dist": "node tools/collect-licenses.js && electron-builder --win --publish never && node tools/check-bundle.js",
     "test": "node tests/run.js",
     "relay:start": "electron relay/app",
-    "relay:dist": "node tools/collect-licenses.js && electron-builder --config relay/electron-builder.yml --win --publish never && node tools/check-relay-bundle.js"
+    "relay:dist": "cargo build --release --manifest-path rust/swapline-relay/Cargo.toml && node tools/collect-licenses.js && node tools/collect-rust-licenses.js && electron-builder --config relay/electron-builder.yml --win --publish never && node tools/check-relay-bundle.js"
   },
   "build": {
     "appId": "de.arfep.swapline",

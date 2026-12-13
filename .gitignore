@@ -10,3 +10,5 @@ dist-next/
 .env
 /licenses/
 dist-relay/
+# Rust-Builds
+rust/*/target/

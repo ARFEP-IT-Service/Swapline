@@ -26,7 +26,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Tests (Vermittler, Relay-App, Fernzugriff)
+      - name: Build Rust service (swapline-relay.exe)
+        run: cargo build --release --manifest-path rust/swapline-relay/Cargo.toml
+
+      - name: Tests (Vermittler, Relay-App, Fernzugriff, Rust-Dienst)
         run: npm test -- relay
 
       - name: Tag matches relay/app/package.json, Electron version matches

@@ -61,6 +61,17 @@ Nach dem Update für jeden eigenen PC einen Code erzeugen, in Swapline (ab 0.19.
 
 ## Ohne App (z. B. Linux, systemd)
 
+**Ab 0.4.0 empfohlen: der Rust-Dienst** – ein einzelnes Programm ohne Node.js:
+
+```
+cd rust/swapline-relay && cargo build --release      # → target/release/swapline-relay
+SWAPLINE_RELAY_DIR=/var/lib/swapline-relay ./swapline-relay run
+./swapline-relay add Büro-PC relay.example.com        # Einrichtungscode
+./swapline-relay list | approve <Eintrag> | remove <Eintrag> | unblock <IP>
+```
+
+Weiterhin möglich – mit Node.js:
+
 ```ini
 # /etc/systemd/system/swapline-relay.service
 [Service]

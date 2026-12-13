@@ -3,6 +3,16 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von Swapline am PC und der Android-App.
 Tags: `relay-v<Version>`.
 
+## [0.4.0] – 2026-12-13
+
+- Neu: **Der Vermittler läuft jetzt als kleines Rust-Programm** (`resources\swapline-relay.exe`, rund 1 MB) statt als
+  Electron im Hintergrund – weniger Speicher, schnellerer Start. Gleiches Protokoll, gleiche Dateien (`hosts.json`,
+  `status.json`, `relay.log` …), gleiche Funktionen (Erlauben, Entfernen, Grenzen, Sperren aufheben). Das Fenster der
+  App bleibt wie bisher. Beim Update wird die Windows-Aufgabe automatisch auf den neuen Dienst umgestellt.
+- Ohne App (z. B. Linux): `swapline-relay run|add|list|approve|remove|unblock` – aus `rust/swapline-relay` mit
+  `cargo build --release` bauen. `relay.js` (Node) funktioniert weiter.
+- Lizenzen: Lizenztexte der Rust-Bibliotheken liegen unter `licensesust\` (Liste in `CRATES.md`).
+
 ## [0.3.2] – 2026-11-13
 
 - Neu: **Gesperrte Adressen** unter „Haupt-PCs“ – welche Adresse gesperrt ist, wie viele Fehlversuche, der letzte Grund,

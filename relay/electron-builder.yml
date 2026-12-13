@@ -15,6 +15,10 @@ files:
   # nur die App selbst – keine Bibliotheken von Swapline (die Relay-App hat keine Abhängigkeiten)
   - "!**/node_modules/**"
 asar: true
+# Der Dienst (ab 0.4.0): swapline-relay.exe aus rust/swapline-relay – liegt unter resources\ neben der App
+extraResources:
+  - from: rust/swapline-relay/target/release/swapline-relay.exe
+    to: swapline-relay.exe
 # Lizenzen neben der exe (Installer und zip): MIT-Lizenz, Hinweise zu Drittkomponenten und deren Volltexte
 # (tests/run.js „licenses“ prüft, dass alle hier genannten Dateien existieren)
 extraFiles:
@@ -30,6 +34,9 @@ extraFiles:
       - FFmpeg-LGPL-2.1.txt
       - Installer-NSIS-COPYING.txt
       - Installer-electron-builder-26.18.0.txt
+  # Lizenztexte der Rust-Bibliotheken im Dienst (tools/collect-rust-licenses.js)
+  - from: licenses/rust
+    to: licenses/rust
 # Der Dienst startet service.js mit dem Node der App – liegt deshalb außerhalb des Archivs
 asarUnpack:
   - service.js

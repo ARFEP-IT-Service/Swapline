@@ -90,7 +90,11 @@ const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } c
       const M = require(path.join(root, 'relay', 'app', 'manage.js'));
       fs.rmSync(path.join(dir, 'status.json'), { force: true });
       const psExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-      const task = spawn(psExe, [M.launcher(electron).arg], { windowsVerbatimArguments: true, env: { ...process.env, SWAPLINE_RELAY_DIR: dir }, stdio: 'ignore', windowsHide: true });
+      // Rust-Dienst (ab 0.4.0) startet direkt, sonst wie bisher PowerShell + Electron-Node
+      const l = M.launcher(electron);
+      const task = l.rust ? spawn(l.execute, l.argv, { env: { ...process.env, SWAPLINE_RELAY_BIND: '127.0.0.1', SWAPLINE_RELAY_QUIET: '1' }, stdio: 'ignore', windowsHide: true })
+        : spawn(psExe, [l.arg], { windowsVerbatimArguments: true, env: { ...process.env, SWAPLINE_RELAY_DIR: dir }, stdio: 'ignore', windowsHide: true });
+      check('Relay-App: Dienst ist das Rust-Programm (falls gebaut)', !require('node:fs').existsSync(path.join(root, 'rust', 'swapline-relay', 'target', 'release', 'swapline-relay.exe')) || l.rust, JSON.stringify({ rust: l.rust }));
       const up = await until(() => readJson(path.join(dir, 'status.json'))?.listening === true, 15000);
       const svcPid = readJson(path.join(dir, 'status.json'))?.pid;
       await new Promise(r => setTimeout(r, 7000));
