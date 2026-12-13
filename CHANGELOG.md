@@ -7,6 +7,14 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.25.1] – 2026-12-13
+
+- Behoben: **Chats, die ein Gerät auf dem Haupt-PC führt, erschienen auf den anderen Geräten erst nach einem Neustart.**
+  Der Haupt-PC bietet sie jetzt allen anderen verbundenen Geräten sofort als offene Chats an (mit Status und Vorschau):
+  beitreten, Antworten live sehen, Rückfragen beantworten, weiterschreiben – das Gerät, dem der Chat gehört, sieht die
+  Nachrichten auch. Schließen auf einem anderen Gerät tritt nur aus.
+- Technik: ungültige Steuerzeichen in einer Prüfung der Einstellungen durch Escape-Folgen ersetzt.
+
 ## [0.25.0] – 2026-12-11
 
 - Neu: **Eigene Nachricht bearbeiten und ab dort neu weitermachen** – „✎ Bearbeiten“ unter einer eigenen Nachricht holt

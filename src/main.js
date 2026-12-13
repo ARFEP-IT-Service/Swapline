@@ -307,8 +307,7 @@ function send(tabId, msg) {
   if (r) remoteHost?.push(r.deviceId, 'claude', { tabId: r.tabId, msg });
   // auch Chats, die ein Gerät hier führt, erscheinen live im Fenster dieses PCs (Gerät-Chat)
   if (win && !win.isDestroyed()) win.webContents.send('claude:event', { tabId, msg });
-  if (r) return;
-  pushAttached(tabId, msg);
+  pushAttached(tabId, msg); // auch andere Geräte, die einem Chat (eigener oder eines Geräts) beigetreten sind
 }
 
 // Ausgabedateien von Hintergrund-Aufgaben, die die CLI im Stream gemeldet hat – nur diese darf task:readOutput lesen
@@ -355,6 +354,13 @@ function startSession(tab) {
     if (m.type === 'rate_limit_event' && !tab.ssh) recordLimits(tab.profileId, m.rate_limit_info);
     // total_cost_usd ist der Stand der ganzen Sitzung (kumuliert, inkl. fortgesetzter Teile) – gezählt wird nur der Zuwachs
     if (m.type === 'result') s.busy = false;
+    if (remoteTabs.has(tab.id) && !tab.ssh) { // Chat eines Geräts: Vorschau und Status für die anderen Geräte
+      if (m.type === 'assistant' && !m.parent_tool_use_id) {
+        const txt = (m.message?.content || []).filter(b => b.type === 'text').map(b => b.text).join(' ').replace(/\s+/g, ' ').trim();
+        if (txt) deviceChatInfo.set(tab.id, { ...(deviceChatInfo.get(tab.id) || {}), preview: txt.slice(0, 90), updated: Date.now() });
+      }
+      if (m.type === 'result' || (m.type === 'system' && m.subtype === 'init')) schedulePushOpenTabs();
+    }
     if (m.type === 'system') trackBgTask(s, m);
     if (m.type === 'result' && typeof m.total_cost_usd === 'number') {
       const delta = m.total_cost_usd >= s.lastCost ? m.total_cost_usd - s.lastCost : m.total_cost_usd;
@@ -623,7 +629,7 @@ handle('settings:set', (_e, patch) => {
     else if (k === 'emoji' && typeof v === 'boolean') ok.emoji = v;
     else if (k === 'helpers' && typeof v === 'boolean') ok.helpers = v;
     else if (k === 'speak' && typeof v === 'boolean') ok.speak = v; // Antworten vorlesen (Windows-Stimmen, im Fenster)
-    else if (k === 'voice' && typeof v === 'string' && v.length <= 120 && !/[ -]/.test(v)) ok.voice = v;
+    else if (k === 'voice' && typeof v === 'string' && v.length <= 120 && !/[\u0000-\u001f]/.test(v)) ok.voice = v;
     else if (k === 'speakRate' && typeof v === 'number' && v >= 0.5 && v <= 2) ok.speakRate = Math.round(v * 10) / 10;
     else if (k === 'permissionMode' && MODES.includes(v)) {
       if (v === 'bypassPermissions' && !confirmBypass()) return reject('Bypass nicht bestätigt');
@@ -1095,7 +1101,8 @@ function cleanOpenTab(t) {
 function openTabsFor(dev) {
   // eingeschränkte Geräte sehen nur die Zuordnung zu Projekten, die für sie freigegeben sind
   const shared = contentLimited(dev) ? new Set(scopeOf(dev).projects) : null;
-  return openTabs.filter(t => profileAllowed(dev, t.profileId) && (!contentLimited(dev) || (t.sessionId ? sessionAllowed(dev, t.profileId, t.sessionId) : folderAllowed(dev, t.cwd))))
+  const visible = t => profileAllowed(dev, t.profileId) && (!contentLimited(dev) || (t.sessionId ? sessionAllowed(dev, t.profileId, t.sessionId) : folderAllowed(dev, t.cwd)));
+  return [...openTabs.filter(visible), ...deviceChatsFor(dev).filter(visible)]
     .map(t => (shared && t.projectId && !shared.has(t.projectId) ? { ...t, projectId: null } : t));
 }
 function pushOpenTabs() { for (const d of getDevices()) if (remoteHost?.connected(d.id)) remoteHost.push(d.id, 'tabs', openTabsFor(d)); }
@@ -1147,6 +1154,8 @@ async function sendAttached(dev, t, content) {
     const echo = { type: 'swapline_user', content: userEcho(content), from: dev.name };
     if (win && !win.isDestroyed()) win.webContents.send('claude:event', { tabId: ht.id, msg: echo });
     pushAttached(ht.id, echo, dev.id + ':' + t.id);
+    const owner = remoteTabs.get(ht.id); // Chat eines anderen Geräts: dessen Besitzer sieht die Nachricht auch
+    if (owner && owner.deviceId !== dev.id) remoteHost?.push(owner.deviceId, 'claude', { tabId: owner.tabId, msg: echo });
   }
   return ok;
 }
@@ -1191,8 +1200,23 @@ const setView = (dev, patch) => saveDevices(getDevices().map(d => (d.id === dev.
 function deviceChatMeta(dev, id, t) {
   return { id, from: cleanName(dev.name, '?'), deviceId: dev.id, profileId: t.profileId, cwd: t.cwd || '', sessionId: t.sessionId || null, model: t.model || '', effort: t.effort || '', permissionMode: t.permissionMode || 'default' };
 }
-function deviceChatEvent(dev, id, t) { if (win && !win.isDestroyed()) win.webContents.send('remote:deviceChat', deviceChatMeta(dev, id, t)); }
-function deviceChatClosed(id) { if (win && !win.isDestroyed()) win.webContents.send('remote:deviceChatClosed', { id }); }
+function deviceChatEvent(dev, id, t) { if (win && !win.isDestroyed()) win.webContents.send('remote:deviceChat', deviceChatMeta(dev, id, t)); schedulePushOpenTabs(); }
+function deviceChatClosed(id) { deviceChatInfo.delete(id); if (win && !win.isDestroyed()) win.webContents.send('remote:deviceChatClosed', { id }); schedulePushOpenTabs(); }
+// Chats, die ein Gerät auf diesem PC führt, auch den ANDEREN Geräten als offene Chats anbieten (beitreten, live mitlesen)
+const deviceChatInfo = new Map(); // interne Tab-ID -> { title, preview, updated }
+function deviceChatsFor(dev) {
+  const out = [];
+  for (const [h, v] of remoteTabs) {
+    const sess = sessions.get(h);
+    if (v.deviceId === dev.id || !sess || sess.tab.ssh) continue;
+    const t = sess.tab, i = deviceChatInfo.get(h) || {};
+    out.push({ id: h, title: i.title || 'Chat', profileId: t.profileId, cwd: t.cwd || '', sessionId: t.sessionId || null, model: t.model || '', effort: t.effort || '',
+      permissionMode: t.permissionMode || 'default', running: !!sess.busy, updated: i.updated || 0, preview: i.preview || '', projectId: null });
+  }
+  return out;
+}
+let pushOpenTimer = null;
+function schedulePushOpenTabs() { clearTimeout(pushOpenTimer); pushOpenTimer = setTimeout(pushOpenTabs, 250); }
 handle('remote:deviceChats', e => {
   if (e?.remote) return [];
   const out = [];
@@ -1458,8 +1482,12 @@ async function hostDispatch(dev, ch, args) {
       if (!id) return false;
       const ok = await call(ch, { ...a0, tab: { ...t, id } });
       if (ok) { // im Fenster dieses PCs anzeigen: Chat (falls neu) und die Nachricht des Geräts
+        const echo = { type: 'swapline_user', content: userEcho(a0.content), from: dev.name };
+        const prev = deviceChatInfo.get(id) || {}, txt = echo.content.text.replace(/\s+/g, ' ');
+        deviceChatInfo.set(id, { ...prev, title: prev.title || txt.slice(0, 60), preview: txt.slice(0, 90), updated: Date.now() });
         deviceChatEvent(dev, id, t);
-        if (win && !win.isDestroyed()) win.webContents.send('claude:event', { tabId: id, msg: { type: 'swapline_user', content: userEcho(a0.content), from: dev.name } });
+        if (win && !win.isDestroyed()) win.webContents.send('claude:event', { tabId: id, msg: echo });
+        pushAttached(id, echo); // andere Geräte, die diesem Chat beigetreten sind
       }
       return ok;
     }
