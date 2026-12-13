@@ -3,6 +3,14 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von Swapline am PC, der Android-App und
 Swapline Relay. Tags: `server-v<Version>`.
 
+## [0.4.0] – 2026-12-13
+
+- Neu: **Offene Chats für alle eigenen Geräte, live** (wie beim Haupt-PC in Swapline): Chats, die ein Gerät auf dem Server
+  führt, erscheinen auf den anderen gekoppelten Geräten sofort in der Liste – mit Status (arbeitet/fertig) und Vorschau,
+  ohne die App neu zu starten. Man kann beitreten, die Antworten live sehen, Rückfragen beantworten und weiterschreiben;
+  das startende Gerät sieht die Nachrichten. Schließen auf dem beigetretenen Gerät tritt nur aus, Neustart und Beenden
+  bleiben beim startenden Gerät.
+
 ## [0.3.2] – 2026-11-13
 
 - Behoben: `swapline-server pair` stürzte beim Bestätigen ab („readline was closed“), die Kopplung galt dann als abgelehnt.

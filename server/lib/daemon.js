@@ -56,8 +56,47 @@ function startDaemon({ port } = {}) {
 
   // ---------- Chats: je Gerät und Chat-ID ein Claude-Prozess ----------
   const sessions = new Map(); // key -> { proc, devId, tabId, tab, pending, busy, outputs, stderr }
-  const keyOf = (dev, tabId) => (typeof tabId === 'string' && /^[a-z0-9]{6,23}$/i.test(tabId) ? dev.id + ':' + tabId : null);
-  const emit = (s, msg) => host.push(s.devId, 'claude', { tabId: s.tabId, msg });
+  // Offene Chats für alle eigenen Geräte (wie „Haupt-PC“ in Swapline): ein Gerät sieht die Chats der anderen live,
+  // tritt bei (attachOf) und bekommt dann dieselben Ereignisse. Beigetretene Chats gehören weiter dem startenden Gerät.
+  const attachOf = new Map(); // "<Geräte-ID>:<Chat-ID des Geräts>" -> Schlüssel der Sitzung
+  const chatInfo = new Map(); // Schlüssel -> { title, preview, updated }
+  const keyOf = (dev, tabId) => {
+    if (typeof tabId !== 'string' || !/^[a-z0-9]{6,23}$/i.test(tabId)) return null;
+    return attachOf.get(dev.id + ':' + tabId) || dev.id + ':' + tabId;
+  };
+  const toAttached = (key, msg, except) => {
+    for (const [ak, k] of attachOf) if (k === key && ak !== except) { const i = ak.indexOf(':'); host.push(ak.slice(0, i), 'claude', { tabId: ak.slice(i + 1), msg }); }
+  };
+  const emit = (s, msg) => { host.push(s.devId, 'claude', { tabId: s.tabId, msg }); toAttached(s.devId + ':' + s.tabId, msg); };
+  const openId = key => 'o' + key.replace(':', ''); // höchstens 40 Zeichen, nur a-z0-9
+  const keyOfOpen = id => [...sessions.keys()].find(k => openId(k) === id) || null;
+  const userEcho = c => (typeof c === 'string' ? { text: c.slice(0, 20000), images: 0 }
+    : { text: c.filter(b => b.type === 'text').map(b => b.text).join('\n').slice(0, 20000), images: c.filter(b => b.type === 'image').length });
+  function noteUser(key, content) {
+    const i = chatInfo.get(key) || {};
+    const text = userEcho(content).text.replace(/\s+/g, ' ');
+    chatInfo.set(key, { ...i, title: i.title || text.slice(0, 60), preview: text.slice(0, 90), updated: Date.now() });
+  }
+  // Nachricht eines Geräts allen anderen Teilnehmern dieses Chats zeigen (Eigentümer und Beigetretene)
+  function echoUser(key, content, fromDev, senderKey) {
+    const s = sessions.get(key); if (!s) return;
+    const msg = { type: 'swapline_user', content: userEcho(content), from: fromDev.name };
+    if (senderKey !== key) host.push(s.devId, 'claude', { tabId: s.tabId, msg });
+    toAttached(key, msg, senderKey);
+  }
+  function openTabsFor(dev) {
+    return [...sessions].filter(([, s]) => s.devId !== dev.id).slice(0, 200).map(([k, s]) => {
+      const i = chatInfo.get(k) || {};
+      return { id: openId(k), title: i.title || 'Chat', profileId: 'server', cwd: s.tab.cwd || '', sessionId: s.tab.sessionId || null, model: s.tab.model || '',
+        effort: s.tab.effort || '', permissionMode: s.tab.permissionMode || 'default', running: !!s.busy, updated: i.updated || 0, preview: i.preview || '' };
+    });
+  }
+  let tabsTimer = null;
+  function pushTabs() {
+    clearTimeout(tabsTimer);
+    tabsTimer = setTimeout(() => { for (const d of cfg.devices) if (host.connected(d.id)) host.push(d.id, 'tabs', openTabsFor(d)); }, 250);
+  }
+  function forgetChat(key) { chatInfo.delete(key); for (const [ak, k] of [...attachOf]) if (k === key) attachOf.delete(ak); pushTabs(); }
 
   function validTab(t) {
     if (!t || typeof t !== 'object') return null;
@@ -79,19 +118,23 @@ function startDaemon({ port } = {}) {
       if (!line.trim()) return;
       let m; try { m = JSON.parse(line); } catch { return; }
       for (const o of line.matchAll(OUTPUT_RE)) { try { s.outputs.add(path.resolve(JSON.parse('"' + o[1] + '"'))); } catch {} }
-      if (m.type === 'system' && m.subtype === 'init') s.tab.sessionId = m.session_id;
+      if (m.type === 'system' && m.subtype === 'init') { s.tab.sessionId = m.session_id; pushTabs(); }
+      if (m.type === 'assistant' && !m.parent_tool_use_id) {
+        const txt = (m.message?.content || []).filter(b => b.type === 'text').map(b => b.text).join(' ').replace(/\s+/g, ' ').trim();
+        if (txt) { const i = chatInfo.get(key) || {}; chatInfo.set(key, { ...i, preview: txt.slice(0, 90), updated: Date.now() }); }
+      }
       if (m.type === 'control_request' && m.request?.subtype === 'can_use_tool') {
         s.pending.set(m.request_id, { toolName: m.request.tool_name, input: m.request.input, suggestions: m.request.permission_suggestions || null, description: typeof m.request.description === 'string' ? m.request.description : '' });
       }
-      if (m.type === 'result') s.busy = false;
+      if (m.type === 'result') { s.busy = false; pushTabs(); }
       emit(s, m);
     });
     proc.stderr.on('data', d => { s.stderr = (s.stderr + d).slice(-4000); });
     proc.on('error', e => emit(s, { type: 'app_error', message: 'Claude: ' + e.message }));
     proc.on('close', code => {
       if (code) log(`Claude beendet mit Code ${code}: ${s.stderr.trim().split('\n').slice(-3).join(' | ')}`);
-      if (sessions.get(key) === s) sessions.delete(key);
       emit(s, { type: 'app_exit', code, stderr: code ? s.stderr : '' });
+      if (sessions.get(key) === s) { sessions.delete(key); forgetChat(key); }
     });
     return s;
   }
@@ -100,6 +143,7 @@ function startDaemon({ port } = {}) {
     const s = sessions.get(key);
     if (!s) return;
     sessions.delete(key);
+    forgetChat(key);
     try { s.proc.stdin.end(); } catch {}
     setTimeout(() => { try { s.proc.kill(); } catch {} }, 1500);
   }
@@ -196,8 +240,13 @@ function startDaemon({ port } = {}) {
         });
       });
       case 'profiles:models': return { models: [], account: null, commands: [] };
-      case 'tabs:list': return [];
-      case 'session:attach': return false;
+      case 'tabs:list': return openTabsFor(dev);
+      case 'session:attach': {
+        const key = keyOfOpen(a0?.hostTab), s = key && sessions.get(key);
+        if (!s || s.devId === dev.id || typeof a0?.tabId !== 'string' || !/^[a-z0-9]{6,23}$/i.test(a0.tabId)) return false;
+        attachOf.set(dev.id + ':' + a0.tabId, key);
+        return { running: !!s.busy };
+      }
       case 'history:list': return core.listSessions(projectsRoot(), '(untitled)', 200).map(({ file, ...h }) => h);
       case 'history:search': return search(a0?.query);
       case 'history:loadSession': {
@@ -208,6 +257,17 @@ function startDaemon({ port } = {}) {
         return paged ? core.pageTranscript(all, a0.turns, a0.before) : all;
       }
       case 'session:send': {
+        // in einen offenen Chat eines anderen Geräts schreiben (beigetreten)
+        if (typeof a0?.tab?.hostTab === 'string') {
+          const key = keyOfOpen(a0.tab.hostTab), s = key && sessions.get(key);
+          if (!s || s.devId === dev.id || typeof a0.tab.id !== 'string' || !/^[a-z0-9]{6,23}$/i.test(a0.tab.id) || !core.validContent(a0.content)) return false;
+          const ak = dev.id + ':' + a0.tab.id;
+          attachOf.set(ak, key);
+          s.busy = true;
+          write(s, { type: 'user', message: { role: 'user', content: withBashContext(key, a0.content) } });
+          noteUser(key, a0.content); echoUser(key, a0.content, dev, ak); pushTabs();
+          return true;
+        }
         const tab = validTab(a0?.tab);
         if (!tab || !core.validContent(a0?.content)) return false;
         if (tab.permissionMode === 'bypassPermissions' && !dev.allowBypass) return false;
@@ -216,6 +276,7 @@ function startDaemon({ port } = {}) {
         if (!s) s = startSession(dev, tab);
         s.busy = true;
         write(s, { type: 'user', message: { role: 'user', content: withBashContext(key, a0.content) } });
+        noteUser(key, a0.content); echoUser(key, a0.content, dev, key); pushTabs();
         return true;
       }
       case 'session:respond': {
@@ -242,7 +303,11 @@ function startDaemon({ port } = {}) {
         write(sessions.get(key), { type: 'control_request', request_id: crypto.randomUUID(), request: { subtype: 'interrupt' } });
         return true;
       }
-      case 'session:restart': case 'session:close': { const key = keyOf(dev, a0); if (key) stopSession(key); return true; }
+      case 'session:restart': case 'session:close': {
+        // beigetretener Chat: nur austreten (Neustart/Beenden bleibt beim startenden Gerät)
+        if (typeof a0 === 'string' && attachOf.has(dev.id + ':' + a0)) { if (ch === 'session:close') attachOf.delete(dev.id + ':' + a0); return ch === 'session:close'; }
+        const key = keyOf(dev, a0); if (key) stopSession(key); return true;
+      }
       case 'session:confirmBypass': return !!dev.allowBypass;
       case 'session:bash': {
         if (dev.allowBang !== true) throw new Error('„!“-Befehle sind für dieses Gerät nicht freigegeben (swapline-server devices bang <Name> on)');
@@ -307,7 +372,7 @@ function startDaemon({ port } = {}) {
       setTimeout(() => pairer?.paired(name), 200);
       return { ok: true, rights: { allowBypass: a.rights?.allowBypass === true, allowBang: a.rights?.allowBang === true } };
     },
-    dispatch, log, onChange: () => {},
+    dispatch, log, onChange: () => pushTabs(), // Gerät verbunden/getrennt: Liste der offenen Chats neu verteilen
   });
 
   // ---------- Vermittler ----------
@@ -361,6 +426,7 @@ function startDaemon({ port } = {}) {
           host.disconnect(dev.id);
           for (const k of [...bashRuns.keys()]) if (k.startsWith(dev.id + ':')) stopBash(k);
           for (const k of [...sessions.keys()]) if (k.startsWith(dev.id + ':')) stopSession(k);
+          for (const ak of [...attachOf.keys()]) if (ak.startsWith(dev.id + ':')) attachOf.delete(ak);
           setCfg({ devices: cfg.devices.filter(d => d.id !== dev.id) });
           return send({ ok: true });
         }

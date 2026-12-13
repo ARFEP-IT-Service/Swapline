@@ -129,6 +129,46 @@ async function op(o) { let r; const p = new Promise(x => { r = x; }); const s = 
     const imBad = await client.call('files:image', [{ cwd: work, path: path.join(process.env.SWAPLINE_SERVER_DIR, 'config.json') }]);
     check('Server: Bilder aus dem Projektordner, keine anderen Dateien', im.media === 'image/png' && !!imBad.error, JSON.stringify(imBad));
 
+    // Offene Chats für alle eigenen Geräte: zweites Gerät sieht den Chat live, tritt bei, antwortet, schreibt, tritt aus
+    let pair2;
+    const got2 = new Promise(r => { pair2 = r; });
+    const pairSock2 = await ctl((m, sk) => {
+      if (m.code) pair2(m);
+      if (m.event === 'confirm') sk.write(JSON.stringify({ op: 'confirm', id: m.id, ok: true, rights: {} }) + '\n');
+    });
+    pairSock2.write(JSON.stringify({ op: 'pair' }) + '\n');
+    const info2 = await got2;
+    const p2 = await remote.pair({ address: '127.0.0.1', port, code: info2.code, name: 'Zweit-PC' });
+    pairSock2.end();
+    const ev2 = [];
+    const client2 = remote.createClient({ onEvent: (k, data) => ev2.push({ k, data }), onStatus: () => {}, log: () => {} });
+    client2.use({ id: 'h2', address: '127.0.0.1', port, deviceId: p2.deviceId, key: Buffer.from(p2.key, 'base64') });
+    await until(() => client2.state === 'connected');
+    events.length = 0;
+    const shareTab = { id: 'tabshare1', cwd: work, sessionId: null, model: '', effort: '', permissionMode: 'default' };
+    await client.call('session:send', [{ tab: shareTab, content: 'Geteilt' }]);
+    const liveTabs = () => ev2.filter(e => e.k === 'tabs').map(e => e.data).pop() || [];
+    await until(() => liveTabs().some(t => t.title === 'Geteilt'), 5000);
+    const shared = liveTabs().find(t => t.title === 'Geteilt');
+    check('Server: Chat eines Geräts erscheint live beim anderen (ohne Neustart)', !!shared && shared.running === true && /^o[a-z0-9]{1,39}$/.test(shared.id), JSON.stringify(liveTabs()));
+    check('Server: eigener Chat nicht in der eigenen Liste der offenen Chats', !(await client.call('tabs:list', [])).some(t => t.title === 'Geteilt'));
+    const att = await client2.call('session:attach', [{ tabId: 'mirror001', hostTab: shared.id }]);
+    const pend2 = await client2.call('session:pending', [{ tabId: 'mirror001' }]);
+    check('Server: beitreten, offene Rückfrage sichtbar', att && att.running === true && pend2.requests.length === 1, JSON.stringify({ att, n: pend2.requests.length }));
+    check('Server: Rückfrage vom beigetretenen Gerät beantworten', (await client2.call('session:respond', [{ tabId: 'mirror001', requestId: 'req1', response: { behavior: 'allow', updatedInput: { command: 'echo hi' } } }])) === true);
+    await until(() => ev2.some(e => e.k === 'claude' && e.data.tabId === 'mirror001' && e.data.msg?.type === 'assistant'), 5000);
+    check('Server: Antwort kommt live beim beigetretenen Gerät an', ev2.some(e => e.k === 'claude' && e.data.tabId === 'mirror001' && e.data.msg?.message?.content?.[0]?.text === 'erlaubt: Geteilt')
+      && events.some(e => e.tabId === 'tabshare1' && e.msg?.type === 'swapline_answered' && e.msg.from === 'Zweit-PC'));
+    check('Server: im beigetretenen Chat schreiben, das startende Gerät sieht es', (await client2.call('session:send', [{ tab: { id: 'mirror001', hostTab: shared.id }, content: 'Vom Zweit-PC' }])) === true
+      && await until(() => events.some(e => e.tabId === 'tabshare1' && e.msg?.type === 'swapline_user' && e.msg.from === 'Zweit-PC' && e.msg.content.text === 'Vom Zweit-PC'), 5000));
+    check('Server: beigetretenes Gerät kann nicht neu starten, Schließen tritt nur aus', (await client2.call('session:restart', ['mirror001'])) === false && (await client2.call('session:close', ['mirror001'])) === true
+      && (await client2.call('tabs:list', [])).some(t => t.id === shared.id));
+    await client.call('session:close', ['tabshare1']);
+    await until(() => !liveTabs().some(t => t.id === shared.id), 5000);
+    check('Server: beendeter Chat verschwindet live aus der Liste', !liveTabs().some(t => t.id === shared.id));
+    client2.use(null);
+    await op({ op: 'device-remove', device: 'Zweit-PC' });
+
     // Upload und gesperrte Kanäle
     const up = await client.call('files:upload', [{ name: '../böse name.txt', data: Buffer.from('Inhalt').toString('base64') }]);
     check('Server: Upload in eigenen Ordner, Name bereinigt', up.path.startsWith(path.join(process.env.SWAPLINE_SERVER_DIR, 'uploads')) && !up.name.includes('/') && fs.readFileSync(up.path, 'utf8') === 'Inhalt', up.path);
