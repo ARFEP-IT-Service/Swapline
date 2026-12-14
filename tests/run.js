@@ -184,6 +184,12 @@ if (!filter || 'relay'.includes(filter)) { // Vermittler + Haupt-PC + Gerät üb
   }
 }
 
+// Testprofil löschen: WebView2 (Swapline Desktop) legt schreibgeschützte Dateien an, die fs.rmSync unter Windows nicht
+// entfernt, und gibt sie erst kurz nach dem Beenden frei – dann über PowerShell (Remove-Item -Force) nachfassen
+function rmTree(p) {
+  try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+  catch { spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Remove-Item -LiteralPath $env:SW_DEL -Recurse -Force -ErrorAction SilentlyContinue'], { env: { ...process.env, SW_DEL: p }, stdio: 'ignore' }); }
+}
 for (const file of files) {
   const name = path.basename(file, '.test.js');
   const profile = `ci-${name}`;
@@ -191,7 +197,7 @@ for (const file of files) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'swapline-test-'));
   const configDir = path.join(work, 'claude-config');
   fs.mkdirSync(configDir, { recursive: true });
-  fs.rmSync(userData, { recursive: true, force: true });
+  rmTree(userData);
   fs.mkdirSync(userData, { recursive: true });
   // Testkonto mit eigenem (leerem) Konfigurationsordner; Benachrichtigungen aus, damit nichts aufpoppt
   fs.writeFileSync(path.join(userData, 'swapline.json'), JSON.stringify({
@@ -213,22 +219,29 @@ for (const file of files) {
   const script = path.join(work, 'test.js');
   // In eine Funktion gekapselt, damit Hilfsnamen nicht mit globalen Namen der Oberfläche kollidieren
   const body = fs.readFileSync(path.join(__dirname, 'ui', file), 'utf8');
-  fs.writeFileSync(script, `(async () => {\n${helpers.replace('__WORK__', JSON.stringify(work))}\nreturn await (\n${body}\n);\n})()`);
+  // Tauri: jede Prüfung zusätzlich in <Ergebnis>.log (zeigt bei einem Hänger, wo es stehen blieb)
+  const trace = process.env.SWAPLINE_DESKTOP === 'tauri' ? "\nconst __check = check; check = (n, ok, d) => { window.__TAURI__.core.invoke('ipc', { ch: 'test:log', args: [n + ' ' + !!ok] }); __check(n, ok, d); };\n" : '';
+  fs.writeFileSync(script, `(async () => {\n${helpers.replace('__WORK__', JSON.stringify(work)).replace('const check =', 'let check =') + trace}\nreturn await (\n${body}\n);\n})()`);
   const out = path.join(work, 'result.json');
   const t0 = Date.now();
-  spawnSync(electron, ['.'], {
+  // SWAPLINE_DESKTOP=tauri: dieselben Prüfungen gegen Swapline Desktop (Tauri, Debug-Build aus rust/swapline-desktop)
+  const tauri = process.env.SWAPLINE_DESKTOP === 'tauri';
+  spawnSync(tauri ? path.join(root, 'rust', 'swapline-desktop', 'target', 'debug', 'swapline-desktop.exe') : electron, tauri ? [] : ['.'], {
     cwd: root, timeout: 180000, stdio: 'ignore',
     env: { ...process.env, SWAPLINE_PROFILE: profile, SWAPLINE_TEST_JS: script, SWAPLINE_TEST_OUT: out, SWAPLINE_SCREENSHOT_DELAY: '1500', SWAPLINE_TEST_AUTOPAIR: '1' },
   });
   let result;
-  try { result = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { result = { error: 'Kein Ergebnis (App abgestürzt oder Zeitüberschreitung)' }; }
+  try { result = JSON.parse(fs.readFileSync(out, 'utf8')); } catch {
+    let last = ''; try { last = fs.readFileSync(out + '.log', 'utf8').trim().split('\n').pop(); } catch {}
+    result = { error: 'Kein Ergebnis (App abgestürzt oder Zeitüberschreitung)' + (last ? ' – zuletzt: ' + last : '') };
+  }
   console.log(`\n${name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   if (!Array.isArray(result)) { failed++; console.log('  ✕ ' + (result?.error || 'ungültiges Ergebnis')); }
   else for (const r of result) {
     if (r.ok) passed++; else failed++;
     console.log(`  ${r.ok ? '✓' : '✕'} ${r.name}${r.ok ? '' : '  → ' + (r.detail || '')}`);
   }
-  fs.rmSync(userData, { recursive: true, force: true });
+  rmTree(userData);
   fs.rmSync(work, { recursive: true, force: true });
   fs.rmSync(work + '-other', { recursive: true, force: true });
 }

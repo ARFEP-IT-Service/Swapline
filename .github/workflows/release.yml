@@ -18,7 +18,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
@@ -40,8 +40,32 @@ jobs:
           $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match package.json version $v" }
 
-      - name: Build installer and ZIP, check bundle
-        run: npm run dist
+      # Ab 0.26.0: Swapline Desktop (Tauri, Hauptprozess in Rust). Dieselben Oberflächentests laufen gegen den Debug-Build.
+      - name: Rust toolchain
+        shell: pwsh
+        run: rustup update stable; rustup default stable
+
+      - name: UI tests against Swapline Desktop (Tauri)
+        shell: pwsh
+        env:
+          SWAPLINE_DESKTOP: tauri
+        run: |
+          node tools/desktop-dist.js
+          cargo build --manifest-path rust/swapline-desktop/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          cargo test --manifest-path rust/swapline-desktop/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
+          foreach ($t in 'ui', 'security', 'migrate', 'remote') { node tests/run.js $t; if ($LASTEXITCODE -ne 0) { throw "UI tests ($t) failed" } }
+
+      - name: Build installer and ZIP
+        shell: pwsh
+        working-directory: rust/swapline-desktop
+        run: |
+          npx --yes @tauri-apps/cli@2 build
+          if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
+          cd ../..
+          node tools/desktop-release.js
+          Compress-Archive -Path "dist/zip/*" -DestinationPath "dist/Swapline-$((Get-Content package.json -Raw | ConvertFrom-Json).version)-windows.zip"
 
       - name: Checksums
         shell: pwsh

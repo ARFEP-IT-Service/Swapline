@@ -14,7 +14,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -29,15 +29,15 @@ jobs:
       - name: Tests (security + UI, offline, no Claude calls)
         run: npm test
 
-      - name: Build installer and ZIP (unsigned, not published)
-        run: npm run dist
-
-      - name: Upload build
-        uses: actions/upload-artifact@v7
-        with:
-          name: swapline-ci-${{ github.sha }}
-          path: |
-            dist/Swapline-Setup-*.exe
-            dist/Swapline-*-windows.zip
-          if-no-files-found: error
-          retention-days: 7
+      - name: UI tests against Swapline Desktop (Tauri)
+        shell: pwsh
+        env:
+          SWAPLINE_DESKTOP: tauri
+        run: |
+          rustup update stable; rustup default stable
+          node tools/desktop-dist.js
+          cargo build --manifest-path rust/swapline-desktop/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          cargo test --manifest-path rust/swapline-desktop/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
+          foreach ($t in 'ui', 'security', 'migrate', 'remote') { node tests/run.js $t; if ($LASTEXITCODE -ne 0) { throw "UI tests ($t) failed" } }

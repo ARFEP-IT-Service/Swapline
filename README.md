@@ -105,21 +105,30 @@ Den Server-Schlüssel übernimmt Swapline beim ersten Verbinden (`StrictHostKeyC
 
 ## Entwicklung
 
+Ab 0.26.0 ist Swapline ein natives Programm (**Tauri**, Hauptprozess in Rust: [`rust/swapline-desktop`](rust/swapline-desktop)); die
+Oberfläche (`src/renderer`) ist dieselbe. Voraussetzungen: Node.js 22, Rust (rustup, MSVC-Werkzeuge) und für das fest eingebaute
+OpenSSL ein vollständiges Perl (z. B. Strawberry Perl – das Perl von Git reicht nicht).
+
 ```bash
 git clone https://github.com/ARFEP-IT-Service/Swapline.git
 cd Swapline
 npm install
-npm start                 # App aus dem Quellcode starten
-npm test                  # Tests: Sicherheit und Oberfläche (ohne Netz, ohne Claude-Aufrufe)
-npm run dist              # licenses/ erzeugen, bauen, prüfen → dist/Swapline-Setup-<Version>.exe + dist/Swapline-<Version>-windows.zip
+node tools/desktop-dist.js                                   # Oberfläche nach rust/swapline-desktop/dist
+cargo run --manifest-path rust/swapline-desktop/Cargo.toml   # App aus dem Quellcode starten (Debug)
+npm test                                                     # Tests (ohne Netz, ohne Claude-Aufrufe)
+SWAPLINE_DESKTOP=tauri node tests/run.js ui                  # Oberflächentests gegen den Debug-Build von Swapline Desktop
+cd rust/swapline-desktop && npx @tauri-apps/cli@2 build      # Installer (NSIS, pro Benutzer)
+node tools/desktop-release.js                                # → dist/Swapline-Setup-<Version>.exe, latest.yml, ZIP-Ordner
 ```
 
-`npm run dist` sammelt die Lizenztexte (`tools/collect-licenses.js`), baut mit electron-builder den Installer (NSIS, pro Benutzer) und die Ordner-Variante als ZIP und prüft danach, dass jedes gebündelte Paket einen Lizenztext hat (`tools/check-bundle.js`).
+Der Build sammelt die Lizenztexte der Rust-Pakete samt OpenSSL (`tools/desktop-licenses.js`) und legt sie mit LICENSE und
+[Hinweisen](rust/swapline-desktop/THIRD_PARTY_NOTICES.md) ins Installationsprogramm. Die bisherige Electron-Version
+(`src/main.js`, `npm start`, `npm run dist`) bleibt vorerst als Referenz im Repository.
 
-Testprofil, damit die echten Einstellungen unberührt bleiben (wirkt nur beim Start aus dem Quellcode, nicht in der gebauten App):
+Testprofil, damit die echten Einstellungen unberührt bleiben (wirkt nur im Debug-Build, nicht in der gebauten App):
 
 ```bash
-SWAPLINE_PROFILE=test npm start
+SWAPLINE_PROFILE=test cargo run --manifest-path rust/swapline-desktop/Cargo.toml
 ```
 
 | Datei | Inhalt |
@@ -144,7 +153,7 @@ Swapline folgt [Semantic Versioning](https://semver.org/lang/de/) (MAJOR.MINOR.P
 
 [MIT](LICENSE) – Copyright (c) 2026 Halil Ayberk Bulut (ARFEP IT-Service) and Swapline contributors.
 
-Drittkomponenten (Electron, Chromium, FFmpeg, marked, DOMPurify, electron-updater) siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); die Volltexte liegen im Release im Ordner `licenses/`. Das ARFEP-Logo in `src/renderer/assets/arfep/` steht **nicht** unter MIT (siehe [NOTICE](src/renderer/assets/arfep/NOTICE.md)).
+Drittkomponenten siehe [rust/swapline-desktop/THIRD_PARTY_NOTICES.md](rust/swapline-desktop/THIRD_PARTY_NOTICES.md) (ab 0.26.0; bis 0.25: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)); die Volltexte liegen im Release im Ordner `licenses/`. Das ARFEP-Logo in `src/renderer/assets/arfep/` steht **nicht** unter MIT (siehe [NOTICE](src/renderer/assets/arfep/NOTICE.md)).
 
 Inoffizielles Projekt, nicht mit Anthropic verbunden. „Claude“ und „Claude Code“ sind Marken von Anthropic, PBC.
 

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Swapline",
+  "version": "../../package.json",
+  "identifier": "de.arfep.swapline",
+  "build": {
+    "frontendDist": "dist",
+    "beforeBuildCommand": "node ../tools/desktop-dist.js && node ../tools/desktop-licenses.js",
+    "beforeDevCommand": "node ../tools/desktop-dist.js"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "publisher": "ARFEP IT-Service",
+    "copyright": "Copyright (c) 2026 Halil Ayberk Bulut (ARFEP IT-Service) and Swapline contributors",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer-hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "displayLanguageSelector": false,
+        "languages": [
+          "German",
+          "English",
+          "Turkish"
+        ]
+      }
+    },
+    "shortDescription": "Messenger-artige Oberfläche für Claude Code mit Kontowechsel",
+    "resources": {
+      "bundle-res/LICENSE": "LICENSE",
+      "bundle-res/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "bundle-res/licenses/": "licenses/"
+    }
+  },
+  "mainBinaryName": "Swapline"
+}

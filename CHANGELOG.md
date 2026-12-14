@@ -7,6 +7,20 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.26.0] – 2026-12-14
+
+- **Neu gebaut: Swapline läuft jetzt als natives Programm (Tauri, Hauptprozess in Rust) statt mit Electron.** Die
+  Oberfläche ist dieselbe, alles funktioniert wie bisher – aber das Installationsprogramm ist nur noch rund 4 MB groß
+  (bisher rund 100 MB), Swapline startet schneller und braucht deutlich weniger Arbeitsspeicher. Die Oberfläche läuft in
+  der WebView2-Laufzeit von Windows.
+- Übernahme beim Update: Konten, Einstellungen, Projekte, offene Chats, gekoppelte Geräte und Haupt-PCs bleiben erhalten
+  (gleiche Datei `%APPDATA%\Swapline\swapline.json`, gleiches Verschlüsselungsformat). Die bisherige Installation unter
+  `%LOCALAPPDATA%\Programs\swapline` wird dabei entfernt; Swapline liegt danach unter `%LOCALAPPDATA%\Swapline`.
+- Sicherheit wie bisher: nur die eigene Oberfläche im Fenster, keine Gerätezugriffe (Kamera, Mikrofon, Zwischenablage
+  lesen), Links nur über https im Browser; alle Eingaben werden im Hauptprozess geprüft. Fernzugriff, Vermittler,
+  SSH-Server, Anmeldung über `claude auth login` und Token-Variable unverändert.
+- Dieselben Oberflächen-, Sicherheits- und Fernzugriffstests wie bisher laufen gegen die neue Version.
+
 ## [0.25.1] – 2026-12-13
 
 - Behoben: **Chats, die ein Gerät auf dem Haupt-PC führt, erschienen auf den anderen Geräten erst nach einem Neustart.**
