@@ -35,7 +35,9 @@ jobs:
           SWAPLINE_DESKTOP: tauri
         run: |
           rustup update stable; rustup default stable
+          $env:PATH = "C:\Strawberry\perlin;" + $env:PATH   # vollständiges Perl für das fest eingebaute OpenSSL
           node tools/desktop-dist.js
+          node tools/desktop-licenses.js
           cargo build --manifest-path rust/swapline-desktop/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
           cargo test --manifest-path rust/swapline-desktop/Cargo.toml

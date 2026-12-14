@@ -7,7 +7,7 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
-## [0.26.0] – 2026-12-14
+## [0.26.1] – 2026-12-14
 
 - **Neu gebaut: Swapline läuft jetzt als natives Programm (Tauri, Hauptprozess in Rust) statt mit Electron.** Die
   Oberfläche ist dieselbe, alles funktioniert wie bisher – aber das Installationsprogramm ist nur noch rund 4 MB groß
