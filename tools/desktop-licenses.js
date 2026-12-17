@@ -11,6 +11,8 @@ const app = path.join(root, 'rust', 'swapline-desktop');
 const out = path.join(app, 'bundle-res');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'licenses'), { recursive: true });
+// licenses/ (marked, DOMPurify, NSIS …) wird erzeugt und liegt nicht im Repository
+execFileSync(process.execPath, [path.join(__dirname, 'collect-licenses.js')], { stdio: 'inherit' });
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'));
 fs.copyFileSync(path.join(app, 'THIRD_PARTY_NOTICES.md'), path.join(out, 'THIRD_PARTY_NOTICES.md'));
 for (const f of ['marked-18.1.3.txt', 'dompurify-3.4.17-LICENSE.txt', 'dompurify-3.4.17-LICENSE-MPL.txt', 'Installer-NSIS-COPYING.txt'])
