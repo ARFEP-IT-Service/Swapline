@@ -9,6 +9,14 @@
     Delete "$LOCALAPPDATA\Programs\swapline\Uninstall Swapline.exe"
     RMDir /r "$LOCALAPPDATA\Programs\swapline"
   swapline_no_electron:
+  ; Programme pro Benutzer gehören nach %LOCALAPPDATA%\Programs (wie bisher) – Standard von Tauri wäre %LOCALAPPDATA%\Swapline.
+  ; Ein selbst gewählter Ordner bleibt.
+  ; (Tauri hat den Zielordner schon mit SetOutPath angelegt – danach neu setzen und den leeren Ordner entfernen)
+  StrCmp $INSTDIR "$LOCALAPPDATA\Swapline" 0 swapline_dir_done
+    RMDir "$INSTDIR"
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Swapline"
+    SetOutPath $INSTDIR
+  swapline_dir_done:
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

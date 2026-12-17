@@ -50,7 +50,7 @@ jobs:
         env:
           SWAPLINE_DESKTOP: tauri
         run: |
-          $env:PATH = "C:\Strawberry\perlin;" + $env:PATH   # vollständiges Perl für das fest eingebaute OpenSSL
+          $env:PATH = "C:\Strawberry\perl\bin;" + $env:PATH   # vollständiges Perl für das fest eingebaute OpenSSL
           node tools/desktop-dist.js
           node tools/desktop-licenses.js
           cargo build --manifest-path rust/swapline-desktop/Cargo.toml
@@ -63,7 +63,7 @@ jobs:
         shell: pwsh
         working-directory: rust/swapline-desktop
         run: |
-          $env:PATH = "C:\Strawberry\perlin;" + $env:PATH
+          $env:PATH = "C:\Strawberry\perl\bin;" + $env:PATH
           npx --yes @tauri-apps/cli@2 build
           if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
           cd ../..
