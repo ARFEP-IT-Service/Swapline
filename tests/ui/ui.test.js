@@ -283,6 +283,21 @@
   ingest(ti, { type: 'assistant', message: { content: [{ type: 'text', text: 'Hier:\n\n![Probe](probe.png)\n\n![Web](https://example.com/a.png)\n\n![Alt](http://example.com/b.png)\n\n![Fremd](C:\\Windows\\win.png)' }] } });
   const loaded = await until(() => /^data:image\/png;base64,/.test(document.querySelector('#messages img.md-img')?.src || ''), 8000);
   check('Bilder: Datei aus dem Ordner des Chats wird angezeigt', loaded);
+  {
+    // Dateien aus Antworten direkt im Chat: Markdown, Video, Ton, PDF, verlinkte Daten – nicht: falscher Inhalt, fremde Ordner, bloß erwähnte Texte
+    const tf = makeTab({ title: 'Dateien', cwd: WORK }); tabs.push(tf); await openTab(tf.id);
+    ingest(tf, { type: 'assistant', message: { content: [{ type: 'text', text: 'Fertig: `notiz.md`, Video `clip.mp4`, [Ton](ton.mp3), `doku.pdf`, [Daten](daten.json), `fake.mp4`, `C:\\Windows\\win.ini` und `package.json`.' }] } });
+    await until(() => document.querySelectorAll('#messages .file-embeds .embed:not(.loading)').length >= 5 && !document.querySelector('#messages .file-embeds .embed.loading'), 8000);
+    const emb = [...document.querySelectorAll('#messages .file-embeds .embed')];
+    const names = emb.map(e => e.querySelector('.embed-name').textContent.replace(/^\S+ /, ''));
+    check('Dateien: Markdown, Video, Ton, PDF und verlinkte Daten erscheinen im Chat', JSON.stringify(names) === JSON.stringify(['ton.mp3', 'daten.json', 'notiz.md', 'clip.mp4', 'doku.pdf']), JSON.stringify(names));
+    const by = n => emb[names.indexOf(n)];
+    check('Dateien: Video und Ton mit Player (blob:), Markdown dargestellt', /^blob:/.test(by('clip.mp4')?.querySelector('video')?.src || '') && /^blob:/.test(by('ton.mp3')?.querySelector('audio')?.src || '')
+      && by('notiz.md')?.querySelector('h1')?.textContent === 'Überschrift' && by('daten.json')?.querySelector('pre')?.textContent.includes('"a":1'));
+    check('Dateien: falscher Inhalt, fremde Ordner und bloß erwähnte Texte nicht gezeigt', !names.includes('fake.mp4') && !names.some(n => /win\.ini|package\.json/.test(n)));
+    check('Dateien: PDF mit „Öffnen“ am eigenen PC', !!by('doku.pdf') && [...by('doku.pdf').querySelectorAll('button')].some(b => b.textContent === 'Öffnen'));
+    await openTab(ti.id); // zurück zum Bilder-Chat für die folgenden Prüfungen
+  }
   check('Bilder: Internet-Bild nur als Knopf (nichts geladen)', /example\.com/.test(document.querySelector('#messages .img-load')?.textContent || '') && ![...document.querySelectorAll('#messages img')].some(i => /example\.com/.test(i.src)));
   await until(() => !!document.querySelector('#messages .img-missing'), 5000);
   check('Bilder: http-Bilder verworfen, Datei außerhalb abgelehnt', ![...document.querySelectorAll('#messages img')].some(i => /b\.png/.test(i.dataset.src || i.src)) && /Fremd/.test(document.querySelector('#messages .img-missing')?.textContent || ''), JSON.stringify([...document.querySelectorAll('#messages .md img, #messages .img-missing, #messages .img-load')].map(x => x.outerHTML.slice(0, 140))));

@@ -88,7 +88,7 @@ fun Base64Thumb(b64: String, modifier: Modifier) {
 }
 
 @Composable
-private fun ZoomableThumb(bmp: ImageBitmap, alt: String?, modifier: Modifier) {
+internal fun ZoomableThumb(bmp: ImageBitmap, alt: String?, modifier: Modifier) {
     var full by remember { mutableStateOf(false) }
     Image(bmp, alt, modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)).clickable { full = true },
         contentScale = ContentScale.Fit, alignment = Alignment.CenterStart)

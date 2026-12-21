@@ -501,12 +501,13 @@ pub async fn host_dispatch(dev: Value, ch: &str, args: Vec<Value>) -> Result<Val
             Ok(crate::sessions::session_bash(&caller, &json!({ "tab": tab, "command": a0["command"] })))
         }
         "server:call" => crate::ssh::server_call(&dev, &a0).await,
-        "files:image" => {
+        "files:image" | "files:media" => {
             let limited = content_limited(&dev);
             let mut roots = if limited { project_folders(&dev) } else { crate::folders::allowed_folders() };
             let cwd = a0["cwd"].as_str().filter(|c| !c.is_empty() && if limited { folder_allowed(&dev, c) } else { crate::folders::is_allowed_cwd(c) }).unwrap_or("").to_string();
             if !cwd.is_empty() { roots.push(cwd.clone()); }
-            Ok(crate::core::read_image(&a0["path"], &cwd, &roots))
+            let (path, media) = (a0["path"].clone(), ch == "files:media");
+            Ok(tokio::task::spawn_blocking(move || if media { crate::core::read_media(&path, &cwd, &roots) } else { crate::core::read_image(&path, &cwd, &roots) }).await.unwrap_or(Value::Null))
         }
         "web:image" => Ok(crate::http::fetch_web_image(a0.as_str().unwrap_or_else(|| a0["url"].as_str().unwrap_or(""))).await),
         "session:bashStop" | "session:interrupt" => {

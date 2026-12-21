@@ -3,6 +3,12 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von Swapline am PC, der Android-App und
 Swapline Relay. Tags: `server-v<Version>`.
 
+## [0.6.0] – 2026-12-21
+
+- Neu: **Dateien aus Antworten** für Handy und PC (`files:media`): Bilder, Videos, Ton, Markdown, Texte und PDF, auf die
+  Claude verweist, erscheinen direkt im Chat. Nur aus freigegebenen Ordnern (und dem Home-Verzeichnis), Inhalt muss zur
+  Endung passen, höchstens 25 MB.
+
 ## [0.5.0] – 2026-12-13
 
 - **Neu geschrieben in Rust:** Swapline Server ist jetzt ein einzelnes, statisch gebautes Programm (rund 9 MB) für

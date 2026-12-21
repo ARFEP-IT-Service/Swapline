@@ -7,6 +7,14 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.27.0] – 2026-12-21
+
+- Neu: **Dateien aus Antworten direkt im Chat** – verweist Claude auf eine Datei (als Link, als `Pfad` oder ausgeschriebener
+  Pfad), zeigt Swapline sie gleich unter der Antwort: Bilder, Videos und Ton mit Player, Markdown dargestellt, PDF mit
+  „Öffnen“; Texte (.txt, .json, .csv …), wenn Claude sie verlinkt. Auch für Chats auf einem Haupt-PC, Swapline Server und
+  SSH-Servern. Nur Dateien aus freigegebenen Ordnern, deren Inhalt zur Endung passt, höchstens 25 MB (Texte 2 MB).
+- Behoben: Pfade mit Apostroph auf SSH-Servern wurden falsch an die Shell übergeben (Befehl brach ab).
+
 ## [0.26.3] – 2026-12-17
 
 - **Neu gebaut: Swapline läuft jetzt als natives Programm (Tauri, Hauptprozess in Rust) statt mit Electron.** Die

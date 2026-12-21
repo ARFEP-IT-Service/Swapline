@@ -225,6 +225,49 @@ function readImage(file, cwd, roots) {
   if (sniffImage(buf) !== media && !(media === 'image/jpeg' && sniffImage(buf) === 'image/jpeg')) return { error: 'kein Bild' };
   return { media, data: buf.toString('base64') };
 }
+// Dateien aus Antworten direkt im Chat zeigen (wie read_media in rust/swapline-desktop/src/core.rs): Bild, Video, Ton,
+// Markdown, Text, PDF – Endung und Inhalt müssen passen, höchstens 25 MB (Texte 2 MB), nur aus erlaubten Ordnern
+const MEDIA_KINDS = { png: ['image', 'image/png'], jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], gif: ['image', 'image/gif'], webp: ['image', 'image/webp'],
+  mp4: ['video', 'video/mp4'], m4v: ['video', 'video/mp4'], webm: ['video', 'video/webm'], mov: ['video', 'video/quicktime'],
+  mp3: ['audio', 'audio/mpeg'], wav: ['audio', 'audio/wav'], ogg: ['audio', 'audio/ogg'], oga: ['audio', 'audio/ogg'], m4a: ['audio', 'audio/mp4'], flac: ['audio', 'audio/flac'],
+  md: ['markdown', 'text/markdown'], markdown: ['markdown', 'text/markdown'], pdf: ['pdf', 'application/pdf'],
+  ...Object.fromEntries(['txt', 'log', 'csv', 'tsv', 'json', 'yml', 'yaml', 'xml', 'toml', 'ini'].map(e => [e, ['text', 'text/plain']])) };
+const MEDIA_MAX = 25 * 1024 * 1024, TEXT_MAX = 2 * 1024 * 1024;
+function mediaSniff(kind, media, b) {
+  if (kind === 'image') return sniffImage(b) === media;
+  if (kind === 'pdf') return b.toString('latin1', 0, 4) === '%PDF';
+  if (kind === 'markdown' || kind === 'text') { try { new TextDecoder('utf-8', { fatal: true }).decode(b); return true; } catch { return false; } }
+  if (['video/mp4', 'video/quicktime', 'audio/mp4'].includes(media)) return b.length > 12 && b.toString('latin1', 4, 8) === 'ftyp';
+  if (media === 'video/webm') return b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3;
+  if (media === 'audio/mpeg') return b.toString('latin1', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0);
+  if (media === 'audio/wav') return b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WAVE';
+  if (media === 'audio/ogg') return b.toString('latin1', 0, 4) === 'OggS';
+  if (media === 'audio/flac') return b.toString('latin1', 0, 4) === 'fLaC';
+  return false;
+}
+function readMedia(file, cwd, roots) {
+  if (typeof file !== 'string' || !file.trim() || file.length > 1000 || file.includes('\0')) return { error: 'ungültig' };
+  let f = file.trim().replace(/^file:\/\/\/?/i, '');
+  try { f = decodeURIComponent(f); } catch {}
+  if (/^(\\\\|\/\/)/.test(f)) return { error: 'Netzwerkpfad' };
+  const km = MEDIA_KINDS[path.extname(f).slice(1).toLowerCase()];
+  if (!km) return { error: 'Dateityp nicht unterstützt' };
+  const [kind, media] = km;
+  const base = typeof cwd === 'string' && cwd && path.isAbsolute(cwd) ? cwd : null;
+  if (!path.isAbsolute(f) && !base) return { error: 'kein Ordner' };
+  let real;
+  try { real = fs.realpathSync(path.resolve(base || '', f)); } catch { return { error: 'nicht gefunden' }; }
+  const inside = r => { try { const rel = path.relative(fs.realpathSync(r), real); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); } catch { return false; } };
+  if (!(roots || []).some(r => typeof r === 'string' && r && inside(r))) return { error: 'nicht freigegeben' };
+  let st; try { st = fs.statSync(real); } catch { return { error: 'nicht gefunden' }; }
+  if (!st.isFile()) return { error: 'nicht gefunden' };
+  const name = path.basename(real);
+  if (st.size > (kind === 'markdown' || kind === 'text' ? TEXT_MAX : MEDIA_MAX)) return { error: 'zu groß', kind, name, size: st.size };
+  const buf = fs.readFileSync(real);
+  if (!mediaSniff(kind, media, buf)) return { error: 'Inhalt passt nicht zur Endung' };
+  if (kind === 'markdown' || kind === 'text') return { kind, media, name, size: st.size, text: buf.toString('utf8') };
+  return { kind, media, name, size: st.size, data: buf.toString('base64') };
+}
 // Bildtyp am Inhalt erkennen (Endung allein reicht nicht)
 function sniffImage(b) {
   if (b.length > 8 && b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG') return 'image/png';
@@ -304,4 +347,4 @@ function fetchWebImage(url, redirects = 3) {
 }
 
 module.exports = { HELPER_AGENTS, same, claudeArgs, checkResponse, encodeCwd, readHead, readTail, listSessions, parseSessionHead, loadTranscript, transcriptFromText,
-  isPrompt, slimMessage, pageTranscript, IMAGE_MEDIA, validContent, readImage, sniffImage, publicIp, fetchWebImage, IMAGE_EXT, IMAGE_MAX, serverImageScript, serverImageResult };
+  isPrompt, slimMessage, pageTranscript, IMAGE_MEDIA, validContent, readImage, readMedia, sniffImage, publicIp, fetchWebImage, IMAGE_EXT, IMAGE_MAX, serverImageScript, serverImageResult };

@@ -212,6 +212,7 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
         }
         // ---------- Dateien ----------
         "files:image" => crate::files::image(&a0),
+        "files:media" => { let a = a0.clone(); tokio::task::spawn_blocking(move || crate::files::media(&a)).await.unwrap_or(Value::Null) }
         "web:image" => crate::http::fetch_web_image(a0.as_str().unwrap_or("")).await,
         "files:info" => crate::files::info(&a0),
         "files:open" => crate::files::open(&a0),

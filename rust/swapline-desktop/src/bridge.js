@@ -79,7 +79,7 @@
     readTaskOutput: file => invoke('task:readOutput', file),
     exportChat: data => invoke('chat:export', data),
     images: { file: (cwd, path) => invoke('files:image', { cwd, path }), web: url => invoke('web:image', url) },
-    files: { info: (cwd, path) => invoke('files:info', { cwd, path }), open: (cwd, path, reveal = false) => invoke('files:open', { cwd, path, reveal: !!reveal }) },
+    files: { info: (cwd, path) => invoke('files:info', { cwd, path }), open: (cwd, path, reveal = false) => invoke('files:open', { cwd, path, reveal: !!reveal }), media: (cwd, path) => invoke('files:media', { cwd, path }) },
     copyText: text => invoke('clipboard:write', text),
     pickAttachments: () => invoke('attach:pick'),
     // Pfad einer abgelegten Datei: aus dem Drop-Ereignis von Tauri (gleicher Dateiname, zuletzt abgelegt zuerst)

@@ -219,7 +219,8 @@ fun ChatScreen(model: AppModel, chat: Chat, onBack: () -> Unit, onSettings: () -
             Box(Modifier.weight(1f)) {
                 // umgekehrte Liste: neueste unten, bleibt beim Eintreffen neuer Nachrichten unten
                 val images = remember(chat.id) { ImageSource { src, web -> model.loadImage(chat, src, web) } }
-                androidx.compose.runtime.CompositionLocalProvider(LocalImages provides images) {
+                val media = remember(chat.id) { MediaSource { path -> model.loadMedia(chat, path) } }
+                androidx.compose.runtime.CompositionLocalProvider(LocalImages provides images, LocalMedia provides media) {
                 LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (chat.running) item(key = "typing") { Typing() }
                     items(items.size, key = { items.size - 1 - it }) { i ->
@@ -432,6 +433,7 @@ private fun ItemView(model: AppModel, chat: Chat, it: Item, onEdit: (Item.Me) ->
                 Surface(color = cs.surfaceContainerHigh, shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)) {
                     SelectionContainer { Markdown(it.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
                 }
+                if (!it.streaming) FileEmbeds(it.text) // Bilder, Videos, Ton, Markdown, PDF aus der Antwort direkt zeigen
                 if (!it.streaming) Row(verticalAlignment = Alignment.CenterVertically) {
                     it.time?.let { t -> Text(timeFmt.format(Date(t)), fontSize = 10.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp)) }
                     IconButton(onClick = { clip.setText(AnnotatedString(it.text)) }, Modifier.size(28.dp)) {

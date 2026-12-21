@@ -215,6 +215,13 @@ for (const file of files) {
   }));
   // kleines Bild außerhalb des App-Ordners: die Oberfläche darf es nicht laden
   fs.writeFileSync(path.join(work, 'skript.bat'), '@echo off\r\n'); // Dateivorschau: darf nur im Explorer gezeigt, nie geöffnet werden
+  // Dateien aus Antworten direkt zeigen: Markdown, Video/Ton (nur Kopf, Inhalt passt zur Endung), PDF, JSON, falsches Video
+  fs.writeFileSync(path.join(work, 'notiz.md'), '# Überschrift\n\nText der Notiz\n');
+  fs.writeFileSync(path.join(work, 'clip.mp4'), Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(64)]));
+  fs.writeFileSync(path.join(work, 'ton.mp3'), Buffer.concat([Buffer.from('ID3'), Buffer.alloc(64)]));
+  fs.writeFileSync(path.join(work, 'doku.pdf'), '%PDF-1.4\n%%EOF\n');
+  fs.writeFileSync(path.join(work, 'daten.json'), '{"a":1}\n');
+  fs.writeFileSync(path.join(work, 'fake.mp4'), 'kein Video');
   fs.writeFileSync(path.join(work, 'probe.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   const script = path.join(work, 'test.js');
   // In eine Funktion gekapselt, damit Hilfsnamen nicht mit globalen Namen der Oberfläche kollidieren

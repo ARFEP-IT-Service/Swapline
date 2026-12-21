@@ -299,7 +299,7 @@ pub fn clean_host_store(r: &Value) -> Value {
 }
 // Kanäle, die die Oberfläche für Chats eines Haupt-PCs aufrufen darf (der Haupt-PC prüft zusätzlich selbst)
 const REMOTE_CALLS: &[&str] = &["store:get", "profiles:status", "profiles:models", "history:list", "history:loadSession", "history:search", "tabs:list", "session:attach", "session:pending", "files:upload",
-    "session:send", "session:bash", "session:bashStop", "server:call", "files:image", "web:image", "session:respond", "session:interrupt", "session:restart", "session:close", "session:confirmBypass", "task:readOutput",
+    "session:send", "session:bash", "session:bashStop", "server:call", "files:image", "files:media", "web:image", "session:respond", "session:interrupt", "session:restart", "session:close", "session:confirmBypass", "task:readOutput",
     "projects:add", "projects:update", "projects:groupAdd", "projects:groupUpdate", "projects:remove", "projects:groupRemove"];
 fn fallback(ch: &str) -> Value {
     match ch {

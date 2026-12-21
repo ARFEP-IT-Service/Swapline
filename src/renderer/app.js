@@ -36,6 +36,9 @@ const ICONS = {
 };
 
 marked.setOptions({ gfm: true, breaks: true });
+// Dateien, die unter einer Antwort direkt gezeigt werden (Bild, Video, Ton, Markdown, PDF; Texte nur als Link)
+const EMBED_MEDIA = 'png|jpe?g|gif|webp|mp4|m4v|webm|mov|mp3|wav|ogg|oga|m4a|flac|md|markdown|pdf';
+const EMBED_RE = new RegExp(`\\.(${EMBED_MEDIA}|txt|log|csv|tsv|json|ya?ml|xml|toml|ini)$`, 'i');
 // Bilder: Ziel nicht als src (der Browser lädt nichts selbst), sondern als data-src für hydrateImages – auch Windows-Pfade,
 // die DOMPurify als unbekanntes Schema verwerfen würde
 const escAttr = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -51,7 +54,11 @@ DOMPurify.addHook('afterSanitizeAttributes', node => {
   if (node.hasAttribute('href')) {
     const href = node.getAttribute('href').trim();
     if (/^https:\/\/[^/\\]/i.test(href)) { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer'); }
-    else { node.removeAttribute('href'); node.setAttribute('title', _('Link entfernt: {href}', { href: href.slice(0, 120) })); }
+    else {
+      node.removeAttribute('href'); node.setAttribute('title', _('Link entfernt: {href}', { href: href.slice(0, 120) }));
+      // Link auf eine Datei (Bild, Video, Markdown …): wird unter der Antwort direkt gezeigt (embedFiles, über den Hauptprozess geprüft)
+      if (EMBED_RE.test(href.split(/[?#]/)[0]) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(href.replace(/^file:\/\//i, ''))) node.setAttribute('data-file', href.slice(0, 1000));
+    }
   }
   if (node.tagName === 'IMG' && !/^data:image\//i.test(node.getAttribute('src') || '')) {
     const src = (node.getAttribute('src') || node.getAttribute('data-src') || '').trim();
@@ -274,6 +281,7 @@ function tapi(x) {
       confirmBypass: id => call('session:confirmBypass', id),
     },
     images: { file: (cwd, path) => call('files:image', { cwd, path }), web: url => call('web:image', url) },
+    files: { media: (cwd, path) => call('files:media', { cwd, path }) },
     history: { list: pid => call('history:list', pid), loadSession: d => call('history:loadSession', d), search: (pid, q) => call('history:search', { profileId: pid, query: q }) },
     profiles: { status: id => call('profiles:status', id), models: (id, refresh) => call('profiles:models', { id, refresh }) },
     readTaskOutput: f => call('task:readOutput', f),
@@ -1340,6 +1348,70 @@ function hydrateImages(t, root) {
     else load(false);
   }
 }
+// ---------- Dateien aus Antworten direkt zeigen ----------
+// Bezüge in einer Antwort: Links auf Dateien (data-file), Pfade in `Code` und ausgeschriebene absolute Pfade (C:\…, /home/…,
+// ~/…). Bilder, Videos, Ton, Markdown und PDF erscheinen unter der Antwort; Texte (.txt, .json …) nur, wenn verlinkt. Geladen
+// wird über den Hauptprozess (files:media) – nur aus freigegebenen Ordnern, Inhalt passend zur Endung, höchstens 25 MB.
+const MEDIA_ONLY = new RegExp(`\\.(${EMBED_MEDIA})$`, 'i');
+const ABS_PATH = new RegExp(`(?<=^|[\\s"'(\`])(?:[A-Za-z]:[\\\\/]|~/|/)[^\\s"'\`<>|*?()\\[\\]]+\\.(?:${EMBED_MEDIA})(?!\\w)(?!\\.\\w)`, 'gim'); // Punkt am Satzende gehört nicht zum Pfad
+const mediaCache = new Map(); // host|cwd|Pfad -> Promise<Antwort von files:media>
+const blobUrls = new Map();   // host|cwd|Pfad -> blob:-URL (Video, Ton)
+function fileRefs(bubble, text) {
+  const refs = [];
+  const add = r => { r = String(r || '').trim(); if (r && r.length <= 1000 && !refs.some(x => x.toLowerCase() === r.toLowerCase())) refs.push(r); };
+  const dec = s => { if (/%[0-9a-f]{2}/i.test(s)) try { return decodeURI(s); } catch {} return s; };
+  for (const a of bubble.querySelectorAll('[data-file]')) add(dec(a.dataset.file.replace(/^file:\/\/\/?/i, '')));
+  for (const c of bubble.querySelectorAll('code')) if (!c.closest('pre') && !c.textContent.includes('\n') && MEDIA_ONLY.test(c.textContent.trim())) add(c.textContent);
+  for (const m of String(text || '').matchAll(ABS_PATH)) add(m[0]);
+  const shown = new Set([...bubble.querySelectorAll('img[data-src], img.md-img')].map(i => dec(i.dataset.src || '').toLowerCase()));
+  return refs.filter(r => !shown.has(r.toLowerCase())).slice(0, 8);
+}
+function b64Blob(b64, type) {
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], { type });
+}
+const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+function embedFiles(t, bubble, box, text) {
+  for (const ref of fileRefs(bubble, text)) {
+    const key = (t.host || '') + '|' + (t.cwd || '') + '|' + ref;
+    const card = el('div', { class: 'embed loading' }, el('div', { class: 'embed-head' }, el('span', { class: 'embed-name', title: ref }, ref.split(/[\\/]/).pop())));
+    box.append(card);
+    if (!mediaCache.has(key)) {
+      const api2 = tapi(t);
+      mediaCache.set(key, (api2.files?.media ? api2.files.media(t.cwd || '', ref) : Promise.resolve(null)).catch(() => null));
+      if (mediaCache.size > 80) mediaCache.delete(mediaCache.keys().next().value);
+    }
+    mediaCache.get(key).then(r => fillEmbed(t, card, ref, key, r));
+  }
+}
+function fillEmbed(t, card, ref, key, r) {
+  // nicht vorhanden, nicht freigegeben oder unbekannte Art: nichts zeigen (die Antwort nennt den Pfad ja schon)
+  if (!r || (r.error && !r.kind)) return card.remove();
+  card.classList.remove('loading');
+  const head = card.querySelector('.embed-head');
+  const icon = { image: '🖼', video: '🎬', audio: '🎵', markdown: '📄', text: '📄', pdf: '📕' }[r.kind] || '📄';
+  head.querySelector('.embed-name').textContent = icon + ' ' + (r.name || ref.split(/[\\/]/).pop());
+  if (r.size) head.append(el('span', { class: 'muted' }, fmtSize(r.size)));
+  head.append(el('span', { class: 'grow' }));
+  if (!t.host) { // am eigenen PC: mit dem Standardprogramm öffnen bzw. im Explorer zeigen
+    const open = async reveal => { const x = await api.files.open(t.cwd || '', ref, reveal); if (x?.error) toast(x.error); };
+    head.append(el('button', { class: 'ghost small', onclick: () => open(false) }, _('Öffnen')), el('button', { class: 'ghost small', onclick: () => open(true) }, _('Im Ordner zeigen')));
+  }
+  if (r.error) return card.append(el('div', { class: 'embed-note' }, r.error === 'zu groß' ? _('Zu groß für die Vorschau (höchstens 25 MB)') : r.error));
+  const blobUrl = () => { if (!blobUrls.has(key)) blobUrls.set(key, URL.createObjectURL(b64Blob(r.data, r.media))); return blobUrls.get(key); };
+  if (r.kind === 'image' && r.data && IMG_TYPES.includes(r.media)) {
+    const url = `data:${r.media};base64,${r.data}`;
+    card.append(el('img', { class: 'embed-img', src: url, alt: r.name || '', onclick: () => showImage(url, r.name) }));
+  } else if (r.kind === 'video' && r.data) card.append(el('video', { class: 'embed-video', controls: true, preload: 'metadata', src: blobUrl() }));
+  else if (r.kind === 'audio' && r.data) card.append(el('audio', { class: 'embed-audio', controls: true, preload: 'metadata', src: blobUrl() }));
+  else if (r.kind === 'markdown' && typeof r.text === 'string') {
+    const body = el('div', { class: 'embed-body md', html: md(r.text.length > PREVIEW_MAX ? r.text.slice(0, PREVIEW_MAX) : r.text) });
+    enhanceCode(body);
+    card.append(el('details', { open: r.text.length < 3000 }, el('summary', {}, _('Inhalt')), body));
+  } else if (r.kind === 'text' && typeof r.text === 'string') card.append(el('details', {}, el('summary', {}, _('Inhalt')), el('pre', { class: 'embed-body' }, truncate(r.text, 20000))));
+  else if (r.kind === 'pdf') card.append(el('div', { class: 'embed-note' }, t.host ? _('PDF – öffnen am Haupt-PC') : _('PDF – „Öffnen“ zeigt sie im Standardprogramm')));
+}
 // Bild groß anzeigen
 function showImage(url, alt) {
   modal('image-view', alt || _('Bild'), el('img', { src: url, alt: alt || '' }));
@@ -1358,9 +1430,10 @@ function renderItem(t, it) {
         canEdit(t, it) ? el('button', { class: 'edit-msg', title: _('Bearbeiten und ab hier neu weitermachen'), onclick: () => startEdit(t, it) }, '✎ ' + _('Bearbeiten')) : null) : null);
     case 'ai': {
       const b = el('div', { class: 'bubble md' + (it.streaming ? ' streaming' : ''), html: md(it.streaming ? streamingMarkdown(it.text) : it.text) });
-      if (!it.streaming) { enhanceCode(b); hydrateImages(t, b); }
+      const embeds = el('div', { class: 'file-embeds' });
+      if (!it.streaming) { enhanceCode(b); hydrateImages(t, b); embedFiles(t, b, embeds, it.text); }
       // Fußzeile: Uhrzeit + Kopieren (kopiert den Text der Antwort als Markdown)
-      return el('div', { class: 'ai-block' }, el('div', { class: 'msg ai' }, b),
+      return el('div', { class: 'ai-block' }, el('div', { class: 'msg ai' }, b), embeds,
         el('div', { class: 'ai-foot' },
           it.time ? el('span', { class: 'msg-time left' }, msgTime(it.time)) : null,
           el('button', { class: 'copy-answer', title: _('Antwort kopieren (Markdown)'), onclick: e => copyText(it.text, e.currentTarget) }, _('Kopieren'))));

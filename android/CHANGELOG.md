@@ -3,6 +3,12 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von der Version der PC-App.
 Tags: `android-v<Version>`.
 
+## [0.15.0] – 2026-12-21
+
+- Neu: **Dateien aus Antworten direkt im Chat** – Bilder (antippen zum Vergrößern), Videos mit Player, Ton zum Abspielen,
+  Markdown und Texte aufklappbar, PDF und Videos lassen sich in einer anderen App öffnen. Braucht Swapline am PC ab 0.27.0
+  bzw. Swapline Server ab 0.6.0.
+
 ## [0.14.0] – 2026-12-13
 
 - Neu: **Antworten vorlesen** (Lautsprecher oben im Chat) – Sprachausgabe des Handys, Satz für Satz, sobald er fertig ist;

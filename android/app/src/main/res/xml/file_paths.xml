@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nur der Zwischenspeicher für Kamera-Fotos ist für die Kamera-App freigegeben -->
+<!-- Freigegeben sind nur die eigenen Zwischenspeicher für Kamera-Fotos und Dateien aus Antworten -->
 <paths>
     <cache-path name="camera" path="camera/" />
+    <!-- Videos und PDFs aus Antworten (zum Öffnen in einer anderen App) -->
+    <cache-path name="media" path="media/" />
 </paths>

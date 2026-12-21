@@ -172,6 +172,16 @@ async fn image(srv: &Value, cwd: &Value, file: &Value) -> Value {
     let r = crate::core::server_image_result(&out, f);
     if r["error"] == "keine Antwort" && code != 0 { json!({ "error": ssh_error(&err) }) } else { r }
 }
+async fn media(srv: &Value, cwd: &Value, file: &Value) -> Value {
+    let Some(f) = file.as_str().filter(|f| !f.trim().is_empty() && f.len() <= 1000 && !f.contains(['\0', '\n', '\r'])) else { return json!({ "error": "ungültig" }) };
+    let Some((kind, _)) = crate::core::media_kind(f) else { return json!({ "error": "Dateityp nicht unterstützt" }) };
+    let max = if kind == "markdown" || kind == "text" { 2 << 20 } else { crate::core::MEDIA_MAX };
+    let fl = folders(srv);
+    let dir = cwd.as_str().filter(|c| fl.iter().any(|x| c == x || c.starts_with(&format!("{}/", x.trim_end_matches('/'))))).unwrap_or("");
+    let (code, out, err) = run(srv, &crate::core::server_file_script(&fl, dir, f, max), 120000, (max as usize) * 4 / 3 + 1024).await;
+    let r = crate::core::server_media_result(&out, f);
+    if r["error"] == "keine Antwort" && code != 0 { json!({ "error": ssh_error(&err) }) } else { r }
+}
 // dev: Aufruf kommt von einem Gerät (über „server:call“) – „Alles erlauben“ dann nach dessen Freigabe statt Dialog
 pub async fn dispatch(srv: &Value, ch: &str, args: Vec<Value>, dev: Option<&Value>) -> Result<Value, String> {
     let a0 = args.first().cloned().unwrap_or(Value::Null);
@@ -219,6 +229,7 @@ pub async fn dispatch(srv: &Value, ch: &str, args: Vec<Value>, dev: Option<&Valu
         "session:confirmBypass" => Ok(json!(bypass_ok().await)),
         "task:readOutput" => Ok(json!({ "error": tr("Auf Servern nicht verfügbar", "Not available on servers") })),
         "files:image" => Ok(image(srv, &a0["cwd"], &a0["path"]).await),
+        "files:media" => Ok(media(srv, &a0["cwd"], &a0["path"]).await),
         "web:image" => Ok(crate::http::fetch_web_image(a0.as_str().unwrap_or_else(|| a0["url"].as_str().unwrap_or(""))).await),
         "tabs:list" => Ok(json!([])),
         _ => Ok(json!(false)),
@@ -233,7 +244,7 @@ pub fn exit_message(stderr: &str) -> Option<String> {
 }
 
 // Gerät → SSH-Server dieses PCs: nur mit Freigabe „SSH-Server“ und nur Chat-Kanäle
-const SERVER_CALLS: [&str; 14] = ["store:get", "profiles:status", "history:list", "history:search", "history:loadSession", "session:send", "session:pending", "files:image", "web:image",
+const SERVER_CALLS: [&str; 15] = ["store:get", "profiles:status", "history:list", "history:search", "history:loadSession", "session:send", "session:pending", "files:image", "files:media", "web:image",
     "session:respond", "session:interrupt", "session:restart", "session:close", "session:confirmBypass"];
 pub async fn server_call(dev: &Value, a: &Value) -> Result<Value, String> {
     if dev["allowServers"] != json!(true) { return Err(tr("Für dieses Gerät nicht freigegeben", "Not shared with this device")); }

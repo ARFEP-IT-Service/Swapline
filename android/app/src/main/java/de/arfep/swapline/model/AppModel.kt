@@ -521,6 +521,43 @@ class AppModel(context: Context, private val notifier: Notifier) {
         return bmp to null
     }
 
+    // Datei aus einer Antwort (Bild, Video, Ton, Markdown, Text, PDF) vom Haupt-PC – dort geprüft: nur aus freigegebenen
+    // Ordnern, Inhalt passend zur Endung, höchstens 25 MB. Video, Ton und PDF landen im eigenen Zwischenspeicher (media/),
+    // damit Player und andere Apps sie lesen können; ältere als ein Tag werden beim nächsten Laden gelöscht.
+    private val mediaDir = java.io.File(context.cacheDir, "media")
+    private val mediaCache = object : LinkedHashMap<String, de.arfep.swapline.ui.MediaFile>(32, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, de.arfep.swapline.ui.MediaFile>?) = size > 40
+    }
+    suspend fun loadMedia(c: Chat, path: String): de.arfep.swapline.ui.MediaFile? {
+        val key = c.hostId + "|" + c.cwd + "|" + path
+        synchronized(mediaCache) { mediaCache[key] }?.let { return it }
+        val h = host(c.hostId) ?: return null
+        val o = runCatching { h.callWithin(180_000L, "files:media", buildJsonObject { put("cwd", c.cwd); put("path", path) }) }.getOrNull() as? JsonObject ?: return null
+        val kind = o.str("kind") ?: return null // nicht vorhanden, nicht freigegeben, unbekannte Art: nichts zeigen
+        val name = o.str("name") ?: path.substringAfterLast('/').substringAfterLast('\\')
+        val size = (o["size"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+        val media = o.str("media").orEmpty()
+        val m = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val data = o.str("data")
+            when {
+                o.str("error") != null -> de.arfep.swapline.ui.MediaFile(kind, name, size, media, error = o.str("error"))
+                kind == "markdown" || kind == "text" -> de.arfep.swapline.ui.MediaFile(kind, name, size, media, text = o.str("text").orEmpty())
+                kind == "image" && data != null -> de.arfep.swapline.ui.MediaFile(kind, name, size, media, image = de.arfep.swapline.ui.decodeImage(data))
+                data != null -> {
+                    mediaDir.mkdirs()
+                    mediaDir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
+                    val safe = name.replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(80)
+                    val f = java.io.File(mediaDir, Integer.toHexString(key.hashCode()) + "-" + safe)
+                    f.writeBytes(java.util.Base64.getDecoder().decode(data))
+                    de.arfep.swapline.ui.MediaFile(kind, name, size, media, file = f)
+                }
+                else -> de.arfep.swapline.ui.MediaFile(kind, name, size, media)
+            }
+        }
+        synchronized(mediaCache) { mediaCache[key] = m }
+        return m
+    }
+
     fun interrupt(c: Chat) = scope.launch { runCatching { host(c.hostId)?.call("session:interrupt", JsonPrimitive(c.id)) } }
 
     // Eigener Chat: Claude-Prozess am Haupt-PC beenden. Beigetretener Chat: nur austreten, er läuft am Haupt-PC weiter.

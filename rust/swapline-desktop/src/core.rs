@@ -340,13 +340,14 @@ pub fn read_image(file: &Value, cwd: &str, roots: &[String]) -> Value {
 
 // Bild auf einem SSH-Server: Shell-Skript – prüft dort den echten Pfad (realpath) gegen die Server-Ordner und das
 // Home-Verzeichnis und gibt „D:<base64>“ oder „E:<Grund>“ aus. Die Prüfung des Inhalts folgt hier.
-pub fn shq(v: &str) -> String { format!("'{}'", v.replace('\'', "'\''")) }
-pub fn server_image_script(folders: &[String], cwd: &str, file: &str) -> String {
+pub fn shq(v: &str) -> String { format!("'{}'", v.replace('\'', r"'\''")) }
+pub fn server_image_script(folders: &[String], cwd: &str, file: &str) -> String { server_file_script(folders, cwd, file, IMAGE_MAX) }
+pub fn server_file_script(folders: &[String], cwd: &str, file: &str, max: u64) -> String {
     let target = match file.strip_prefix("~/") { Some(rest) => format!("\"$HOME\"/{}", shq(rest)), None => shq(file) };
     format!("cd {} 2>/dev/null || cd; f=$(realpath -e -- {target} 2>/dev/null) || {{ echo E:nicht gefunden; exit 0; }}; ok=; \
 for r in {} \"$HOME\"; do r=$(realpath -e -- \"$r\" 2>/dev/null) || continue; case \"$f/\" in \"$r\"/*) ok=1;; esac; done; \
 [ -n \"$ok\" ] || {{ echo E:nicht freigegeben; exit 0; }}; [ -f \"$f\" ] || {{ echo E:nicht gefunden; exit 0; }}; \
-[ \"$(stat -c %s -- \"$f\")\" -le {IMAGE_MAX} ] || {{ echo E:zu groß; exit 0; }}; printf D:; base64 -w0 -- \"$f\"",
+[ \"$(stat -c %s -- \"$f\")\" -le {max} ] || {{ echo E:zu groß; exit 0; }}; printf D:; base64 -w0 -- \"$f\"",
         if cwd.is_empty() { "\"$HOME\"".to_string() } else { shq(cwd) }, folders.iter().map(|f| shq(f)).collect::<Vec<_>>().join(" "))
 }
 pub fn server_image_result(out: &str, file: &str) -> Value {
@@ -361,6 +362,20 @@ pub fn server_image_result(out: &str, file: &str) -> Value {
     }
 }
 pub fn is_image_path(p: &str) -> bool { image_ext(p).is_some() }
+// Antwort des Skripts für eine Datei beliebiger unterstützter Art → wie read_media
+pub fn server_media_result(out: &str, file: &str) -> Value {
+    let Some((kind, media)) = media_kind(file) else { return err("Dateityp nicht unterstützt") };
+    let o = out.trim();
+    if let Some(e) = o.strip_prefix("E:") { return json!({ "error": e, "kind": kind }); }
+    let Some(data) = o.strip_prefix("D:") else { return err("keine Antwort") };
+    let Some(buf) = crate::util::b64_decode(data).filter(|_| is_b64(data, true)) else { return err("ungültig") };
+    if !sniff_ok(kind, media, &buf) { return err("Inhalt passt nicht zur Endung"); }
+    let name = file.rsplit('/').next().unwrap_or(file);
+    match kind {
+        "markdown" | "text" => json!({ "kind": kind, "media": media, "name": name, "size": buf.len(), "text": String::from_utf8_lossy(&buf) }),
+        _ => json!({ "kind": kind, "media": media, "name": name, "size": buf.len(), "data": data }),
+    }
+}
 
 // Öffentliche Adresse? Bilder aus dem Internet holt der PC nie aus dem eigenen Netz
 pub fn public_ip(ip: &std::net::IpAddr) -> bool {
@@ -376,6 +391,67 @@ pub fn public_ip(ip: &std::net::IpAddr) -> bool {
             !(v.is_unspecified() || v.is_loopback() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xff00) == 0xff00)
         }
     }
+}
+
+// ---------- Dateien aus Antworten direkt im Chat zeigen (Bild, Video, Ton, Markdown, Text, PDF) ----------
+pub const MEDIA_MAX: u64 = 25 * 1024 * 1024;
+const TEXT_MAX: u64 = 2 * 1024 * 1024;
+// (Art, Medientyp) nach Endung
+pub fn media_kind(p: &str) -> Option<(&'static str, &'static str)> {
+    let ext = Path::new(p).extension()?.to_str()?.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "png" => ("image", "image/png"), "jpg" | "jpeg" => ("image", "image/jpeg"), "gif" => ("image", "image/gif"), "webp" => ("image", "image/webp"),
+        "mp4" | "m4v" => ("video", "video/mp4"), "webm" => ("video", "video/webm"), "mov" => ("video", "video/quicktime"),
+        "mp3" => ("audio", "audio/mpeg"), "wav" => ("audio", "audio/wav"), "ogg" | "oga" => ("audio", "audio/ogg"), "m4a" => ("audio", "audio/mp4"), "flac" => ("audio", "audio/flac"),
+        "md" | "markdown" => ("markdown", "text/markdown"),
+        "txt" | "log" | "csv" | "tsv" | "json" | "yml" | "yaml" | "xml" | "toml" | "ini" => ("text", "text/plain"),
+        "pdf" => ("pdf", "application/pdf"),
+        _ => return None,
+    })
+}
+// Inhalt passt zur Endung? (Bilder, Videos, Ton, PDF am Dateianfang; Texte müssen UTF-8 sein)
+fn sniff_ok(kind: &str, media: &str, b: &[u8]) -> bool {
+    match kind {
+        "image" => sniff_image(b) == Some(media),
+        "video" | "audio" => match media {
+            "video/mp4" | "video/quicktime" | "audio/mp4" => b.len() > 12 && &b[4..8] == b"ftyp",
+            "video/webm" => b.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
+            "audio/mpeg" => b.starts_with(b"ID3") || (b.len() > 1 && b[0] == 0xff && b[1] & 0xe0 == 0xe0),
+            "audio/wav" => b.len() > 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WAVE",
+            "audio/ogg" => b.starts_with(b"OggS"),
+            "audio/flac" => b.starts_with(b"fLaC"),
+            _ => false,
+        },
+        "pdf" => b.starts_with(b"%PDF"),
+        _ => std::str::from_utf8(b).is_ok(),
+    }
+}
+// Pfad (absolut oder relativ zum Ordner des Chats) → { kind, media, name, size, data (base64) | text } – nur Dateien mit
+// bekannter Endung und passendem Inhalt bis 25 MB (Texte 2 MB), deren echter Pfad in einem der erlaubten Ordner liegt.
+// PDF mit Inhalt: das Handy öffnet sie in der PDF-App, am PC öffnet sie das Standardprogramm.
+pub fn read_media(file: &Value, cwd: &str, roots: &[String]) -> Value {
+    let Some(file) = file.as_str() else { return err("ungültig") };
+    if file.trim().is_empty() || js_len(file) > 1000 || file.contains('\0') { return err("ungültig"); }
+    let mut f = file.trim().to_string();
+    for p in ["file:///", "file://"] { if f.len() >= p.len() && f[..p.len()].eq_ignore_ascii_case(p) { f = f[p.len()..].to_string(); break; } }
+    if let Some(d) = percent_decode(&f) { f = d; }
+    if f.starts_with("\\\\") || f.starts_with("//") { return err("Netzwerkpfad"); }
+    let Some((kind, media)) = media_kind(&f) else { return err("Dateityp nicht unterstützt") };
+    let base = (!cwd.is_empty() && Path::new(cwd).is_absolute()).then_some(cwd);
+    if !Path::new(&f).is_absolute() && base.is_none() { return err("kein Ordner"); }
+    let joined = if Path::new(&f).is_absolute() { PathBuf::from(&f) } else { Path::new(base.unwrap_or("")).join(&f) };
+    let Ok(real) = std::fs::canonicalize(&joined) else { return err("nicht gefunden") };
+    let inside = |r: &String| !r.is_empty() && std::fs::canonicalize(r).map(|b| real.starts_with(b)).unwrap_or(false);
+    if !roots.iter().any(inside) { return err("nicht freigegeben"); }
+    let Ok(st) = std::fs::metadata(&real) else { return err("nicht gefunden") };
+    let max = if kind == "markdown" || kind == "text" { TEXT_MAX } else { MEDIA_MAX };
+    if !st.is_file() { return err("nicht gefunden"); }
+    let name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if st.len() > max { return json!({ "error": "zu groß", "kind": kind, "name": name, "size": st.len() }); }
+    let Ok(buf) = std::fs::read(&real) else { return err("nicht gefunden") };
+    if !sniff_ok(kind, media, &buf) { return err("Inhalt passt nicht zur Endung"); }
+    if kind == "markdown" || kind == "text" { return json!({ "kind": kind, "media": media, "name": name, "size": st.len(), "text": String::from_utf8_lossy(&buf) }); }
+    json!({ "kind": kind, "media": media, "name": name, "size": st.len(), "data": b64(&buf) })
 }
 
 #[cfg(test)]

@@ -38,6 +38,12 @@ pub fn open(a: &Value) -> Value {
     }
     json!({ "ok": true })
 }
+pub fn media(a: &Value) -> Value {
+    let dir = a["cwd"].as_str().filter(|c| !c.is_empty() && is_allowed_cwd(c)).unwrap_or("").to_string();
+    let mut roots = allowed_folders();
+    if !dir.is_empty() { roots.push(dir.clone()); }
+    crate::core::read_media(&a["path"], &dir, &roots)
+}
 pub fn image(a: &Value) -> Value {
     let dir = a["cwd"].as_str().filter(|c| !c.is_empty() && is_allowed_cwd(c)).unwrap_or("").to_string();
     let mut roots = allowed_folders();

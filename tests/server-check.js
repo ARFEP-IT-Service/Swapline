@@ -141,6 +141,16 @@ async function op(o) { let r; const p = new Promise(x => { r = x; }); const s = 
     const im = await client.call('files:image', [{ cwd: work, path: 'shot.png' }]);
     const imBad = await client.call('files:image', [{ cwd: work, path: path.join(process.env.SWAPLINE_SERVER_DIR, 'config.json') }]);
     check('Server: Bilder aus dem Projektordner, keine anderen Dateien', im.media === 'image/png' && !!imBad.error, JSON.stringify(imBad));
+    // Dateien aus Antworten direkt zeigen (Handy): Video, Markdown; falscher Inhalt und fremde Ordner abgelehnt
+    fs.writeFileSync(path.join(work, 'clip.mp4'), Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(64)]));
+    fs.writeFileSync(path.join(work, 'notiz.md'), '# Notiz\n');
+    fs.writeFileSync(path.join(work, 'fake.mp4'), 'kein Video');
+    const mv = await client.call('files:media', [{ cwd: work, path: 'clip.mp4' }]);
+    const mm = await client.call('files:media', [{ cwd: work, path: 'notiz.md' }]);
+    const mf = await client.call('files:media', [{ cwd: work, path: 'fake.mp4' }]);
+    const mo = await client.call('files:media', [{ cwd: work, path: path.join(process.env.SWAPLINE_SERVER_DIR, 'config.json') }]);
+    check('Server: Dateien aus Antworten (Video, Markdown) für das Handy, falscher Inhalt und fremde Dateien abgelehnt',
+      mv.kind === 'video' && mv.media === 'video/mp4' && !!mv.data && mm.kind === 'markdown' && mm.text === '# Notiz\n' && !!mf.error && !mf.kind && !!mo.error, JSON.stringify({ mf, mo }));
 
     // Offene Chats für alle eigenen Geräte: zweites Gerät sieht den Chat live, tritt bei, antwortet, schreibt, tritt aus
     let pair2;

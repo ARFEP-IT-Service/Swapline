@@ -557,7 +557,8 @@ pub async fn dispatch(app: &Arc<App>, dev: &Device, ch: &str, args: &[Value]) ->
             let Some(f) = f.filter(|_| ok) else { return Ok(json!({ "error": "Nicht freigegeben" })) };
             Ok(match read_tail(&f, 65536) { Ok((text, truncated)) => json!({ "text": text, "truncated": truncated }), Err(e) => json!({ "error": e.to_string() }) })
         }
-        "files:image" => {
+        "files:image" | "files:media" => {
+            let media = ch == "files:media";
             let (cwd, roots) = {
                 let st = app.st.lock().unwrap();
                 let c = g("cwd").as_str().filter(|c| !c.is_empty() && cwd_allowed(&st.cfg, c)).unwrap_or("").to_string();
@@ -566,7 +567,8 @@ pub async fn dispatch(app: &Arc<App>, dev: &Device, ch: &str, args: &[Value]) ->
                 (c, roots)
             };
             let p = g("path");
-            Ok(tokio::task::spawn_blocking(move || core::read_image(&p, &cwd, &roots)).await.unwrap_or(Value::Null))
+            // Bild bzw. Datei aus der Antwort (Bild, Video, Ton, Markdown, Text, PDF) – nur aus freigegebenen Ordnern
+            Ok(tokio::task::spawn_blocking(move || if media { core::read_media(&p, &cwd, &roots) } else { core::read_image(&p, &cwd, &roots) }).await.unwrap_or(Value::Null))
         }
         "web:image" => {
             let url = match &a0 { Value::String(s) => s.clone(), _ => g("url").as_str().unwrap_or("").to_string() };
