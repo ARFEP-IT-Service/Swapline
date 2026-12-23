@@ -92,11 +92,11 @@ pub fn install() -> bool {
     let st = state();
     if st["status"] != "ready" { return false; }
     let f = installer_path(st["path"].as_str().unwrap_or(""));
-    let Ok(exe) = std::env::current_exe() else { return false };
-    use std::os::windows::process::CommandExt;
-    let ok = std::process::Command::new(crate::util::system32("cmd.exe")).args(["/d", "/c", "\"%SW_SETUP%\" /S & start \"\" \"%SW_APP%\""])
-        .env("SW_SETUP", &f).env("SW_APP", &exe).creation_flags(crate::claude::CREATE_NO_WINDOW).spawn().is_ok();
-    if ok { crate::sessions::stop_all(); app().handle.exit(0); }
+    if !f.is_file() { return false; }
+    // Installationsprogramm direkt starten (nicht über cmd.exe – dort kamen die Anführungszeichen kaputt an und das Update
+    // lief nie, bis 0.27.1): /S still, /R startet Swapline nach der Installation wieder (Tauri-Installer, .onInstSuccess)
+    let ok = std::process::Command::new(&f).args(["/S", "/R"]).spawn().is_ok();
+    if ok { crate::sessions::stop_all(); app().handle.exit(0); } else { log(&format!("Updater: Installationsprogramm nicht gestartet: {}", f.display())); }
     ok
 }
 pub fn init() {

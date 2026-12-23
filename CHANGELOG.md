@@ -7,6 +7,14 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.27.2] – 2026-12-23
+
+- Behoben: **Das eingebaute Update ab 0.26 lief nicht** – nach „Jetzt neu starten“ schloss sich Swapline, das
+  Installationsprogramm startete aber nicht (es wurde über `cmd.exe` mit fehlerhaften Anführungszeichen aufgerufen), und
+  es blieb bei der alten Version. Jetzt startet Swapline das Installationsprogramm direkt; danach startet es sich selbst neu.
+  **Wer 0.26.3, 0.27.0 oder 0.27.1 hat, installiert 0.27.2 einmal von Hand** (`Swapline-Setup-0.27.2.exe` aus dem Release –
+  Konten, Chats und Geräte bleiben); danach klappen Updates wieder per Klick. Das Update von 0.25 (Electron) war nicht betroffen.
+
 ## [0.27.1] – 2026-12-23
 
 - Neue Claude-Modelle: Fable 5.1, Opus 5.5, Sonnet 5.5 und Haiku 5.5. Die Modellauswahl kommt wie bisher von Claude Code
