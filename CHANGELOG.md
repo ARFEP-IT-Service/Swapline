@@ -7,6 +7,12 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.27.1] – 2026-12-23
+
+- Neue Claude-Modelle: Fable 5.1, Opus 5.5, Sonnet 5.5 und Haiku 5.5. Die Modellauswahl kommt wie bisher von Claude Code
+  selbst (nach `claude update` stehen neue Modelle dort); meldet Claude Code keine Liste, bietet Swapline jetzt diese
+  aktuellen Modelle an (bisher nur „Opus/Sonnet/Haiku“).
+
 ## [0.27.0] – 2026-12-21
 
 - Neu: **Dateien aus Antworten direkt im Chat** – verweist Claude auf eine Datei (als Link, als `Pfad` oder ausgeschriebener

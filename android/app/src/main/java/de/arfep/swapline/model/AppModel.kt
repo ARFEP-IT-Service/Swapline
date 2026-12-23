@@ -248,6 +248,7 @@ class AppModel(context: Context, private val notifier: Notifier) {
             }
             "tabs" -> setOpenTabs(h, Parse.openTabs(data))
             "store-changed" -> refreshStore(h)
+            "usage" -> h.usage = Parse.usage(data) // Limits und Gegenwert live, wie am PC unten links
         }
     }
 
@@ -282,6 +283,7 @@ class AppModel(context: Context, private val notifier: Notifier) {
     private fun refreshStore(h: HostState) = scope.launch {
         val st = runCatching { Parse.store(h.call("store:get")) }.getOrNull() ?: return@launch
         h.store = st
+        h.usage = st.usage
         if (h.parent == null) syncServers(h, st.servers)
         // Adressen vom Haupt-PC (Heimnetz, öffentliche IP …) übernehmen; selbst eingetragene bleiben dahinter erhalten
         // Vermittler vom PC übernehmen (eingerichtet, geändert oder entfernt)

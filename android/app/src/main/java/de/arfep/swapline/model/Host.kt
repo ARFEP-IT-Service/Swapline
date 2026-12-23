@@ -51,6 +51,8 @@ data class Group(val id: String, val name: String, val color: String)
 data class OpenTab(val id: String, val title: String, val profileId: String, val cwd: String, val sessionId: String?, val model: String, val effort: String, val permissionMode: String, val running: Boolean, val updated: Long, val preview: String, val projectId: String? = null)
 data class HistoryEntry(val sessionId: String, val title: String, val cwd: String, val mtime: Long)
 data class ModelOpt(val value: String, val name: String, val description: String)
+// Aktuelle Claude-Modelle (wie FALLBACK_MODELS in Swapline am PC), falls Claude Code am Haupt-PC keine Liste liefert
+val FALLBACK_MODELS = listOf(ModelOpt("claude-fable-5-1", "Fable 5.1", ""), ModelOpt("claude-opus-5-5", "Opus 5.5", ""), ModelOpt("claude-sonnet-5-5", "Sonnet 5.5", ""), ModelOpt("claude-haiku-5-5", "Haiku 5.5", ""))
 // /-Befehle und Skills eines Kontos (vom Haupt-PC, wie die Auswahl im Eingabefeld am PC)
 data class CmdOpt(val name: String, val description: String, val hint: String)
 // SSH-Server des Haupt-PCs (nur mit Freigabe „SSH-Server“ am PC) – Chats laufen über den Haupt-PC
@@ -72,7 +74,12 @@ data class HostStore(
     val reach: List<String> = emptyList(),   // Adressen, unter denen der Haupt-PC erreichbar ist (geprüft)
     val relay: de.arfep.swapline.net.RelayRoute? = null, // Vermittler (falls am PC eingerichtet)
     val servers: List<ServerRef> = emptyList(),
+    val usage: Map<String, Limits> = emptyMap(), // je Konto: Limits und Gegenwert (wie die Leiste unten links am PC)
 )
+
+// Limits von Claude Code (rate_limit_event): Auslastung 0..1 und Zeitpunkt des Zurücksetzens (Sekunden)
+data class LimitWindow(val utilization: Double, val resetsAt: Long?)
+data class Limits(val fiveHour: LimitWindow?, val sevenDay: LimitWindow?, val costToday: Double?, val costTotal: Double?)
 
 private fun JsonObject.s(k: String, max: Int = 500) = (str(k) ?: "").take(max)
 private fun JsonObject.b(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull == true
@@ -84,6 +91,23 @@ private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 private val PROJECT_ID = Regex("^[A-Za-z0-9_-]{1,80}$")
 
 object Parse {
+    // usage vom Haupt-PC: { <Konto>: { limits: { unifiedWindows: { five_hour: { utilization, resetsAt }, seven_day: … } }, costUsd, days: { <Tag>: $ } } }
+    fun usage(e: JsonElement?): Map<String, Limits> {
+        val o = e as? JsonObject ?: return emptyMap()
+        val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
+        fun num(x: JsonElement?) = (x as? JsonPrimitive)?.doubleOrNull
+        fun window(x: JsonElement?): LimitWindow? {
+            val w = x as? JsonObject ?: return null
+            val u = num(w["utilization"]) ?: return null
+            return LimitWindow(u.coerceIn(0.0, 10.0), num(w["resetsAt"])?.toLong())
+        }
+        return o.entries.take(50).mapNotNull { (id, v) ->
+            val u = v as? JsonObject ?: return@mapNotNull null
+            val w = ((u["limits"] as? JsonObject)?.get("unifiedWindows")) as? JsonObject
+            id.take(80) to Limits(window(w?.get("five_hour")), window(w?.get("seven_day")), num((u["days"] as? JsonObject)?.get(today)), num(u["costUsd"]))
+        }.toMap()
+    }
+
     fun store(e: JsonElement?): HostStore? {
         val o = e as? JsonObject ?: return null
         val settings = o["settings"] as? JsonObject
@@ -107,6 +131,7 @@ object Parse {
                 if (a != null && de.arfep.swapline.net.PairLinks.validAddress(a) && p != null && p in 1..65535 && h != null && Regex("^[0-9a-f]{16}$").matches(h) && k != null && Regex("^[0-9a-f]{64}$").matches(k))
                     de.arfep.swapline.net.RelayRoute(a, p, h, k) else null
             },
+            usage = usage(o["usage"]),
             servers = o["servers"].objects().mapNotNull {
                 val id = it.str("id")?.takeIf { s -> Regex("^[A-Za-z0-9_-]{1,40}$").matches(s) } ?: return@mapNotNull null
                 ServerRef(id, it.s("name", 40).ifBlank { "Server" }, color(it.s("color", 7)))
@@ -144,6 +169,7 @@ class HostState(record: HostRecord, val parent: HostState? = null, val serverId:
     var state by mutableStateOf(LinkState.OFF)
     var error by mutableStateOf<String?>(null)
     var store by mutableStateOf<HostStore?>(null)
+    var usage by mutableStateOf<Map<String, Limits>>(emptyMap()) // je Konto (store:get und Ereignis „usage“)
     var openTabs by mutableStateOf<List<OpenTab>>(emptyList())
     var history by mutableStateOf<List<HistoryEntry>>(emptyList())
     var historyLoading by mutableStateOf(false)

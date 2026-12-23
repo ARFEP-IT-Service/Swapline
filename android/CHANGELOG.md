@@ -3,6 +3,14 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von der Version der PC-App.
 Tags: `android-v<Version>`.
 
+## [0.16.0] – 2026-12-23
+
+- Neu: **Limits auf der Startseite** – 5-Stunden- und Wochenlimit des gewählten Kontos mit Balken und Zeit bis zum
+  Zurücksetzen, dazu der Gegenwert heute/gesamt (wie unten links in Swapline am PC). Live aktualisiert nach jeder Antwort.
+  Mit Swapline am PC und mit Swapline Server ab 0.7.0.
+- Neue Claude-Modelle (Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5) in der Auswahl, falls der Haupt-PC keine Liste meldet;
+  sonst wie bisher die Liste von Claude Code.
+
 ## [0.15.0] – 2026-12-21
 
 - Neu: **Dateien aus Antworten direkt im Chat** – Bilder (antippen zum Vergrößern), Videos mit Player, Ton zum Abspielen,

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import de.arfep.swapline.model.AppModel
 import de.arfep.swapline.model.Chat
 import de.arfep.swapline.model.HostState
+import de.arfep.swapline.model.FALLBACK_MODELS
 import de.arfep.swapline.model.ModelOpt
 
 // Auswahl als Knopf mit Liste (Konto, Ordner, Modell …)
@@ -99,7 +100,9 @@ fun ChatSetupDialog(model: AppModel, h: HostState, chat: Chat?, onDismiss: () ->
                     if (st.profiles.size > 1) Picker(tr("Konto", "Account"), st.profiles, st.profiles.firstOrNull { it.id == profileId }, { it.name }) { profileId = it.id }
                     Picker(tr("Ordner", "Folder"), folders, folders.firstOrNull { it.path == cwd } ?: Folder(cwd, cwd.ifEmpty { tr("Kein Ordner", "No folder") }), { it.label }) { cwd = it.path }
                 }
-                val opts = listOf(ModelOpt("", tr("Standard", "Default"), "")) + models.filter { it.value.isNotEmpty() && it.value != "default" }
+                // Liste von Claude Code am Haupt-PC; meldet es keine (älteres Claude Code), die aktuellen Modelle als Ersatz
+                val known = models.filter { it.value.isNotEmpty() && it.value != "default" }
+                val opts = listOf(ModelOpt("", tr("Standard", "Default"), "")) + known.ifEmpty { FALLBACK_MODELS }
                 Picker(tr("Modell", "Model"), opts, opts.firstOrNull { it.value == modelId } ?: ModelOpt(modelId, modelId, ""), { it.name }) { modelId = it.value }
                 Picker(tr("Aufwand", "Effort"), EFFORTS, effort, ::effortText) { effort = it }
                 val modes = listOf("default", "acceptEdits", "plan") + if (st.allowBypass) listOf("bypassPermissions") else emptyList()

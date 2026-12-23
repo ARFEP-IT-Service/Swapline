@@ -3,6 +3,13 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von Swapline am PC, der Android-App und
 Swapline Relay. Tags: `server-v<Version>`.
 
+## [0.7.0] – 2026-12-23
+
+- Neu: **Limits und Gegenwert** wie in Swapline am PC – 5-Stunden- und Wochenlimit (aus Claude Code) und der geschätzte
+  API-Gegenwert heute/gesamt erscheinen auf dem Handy (ab 0.16.0) und am PC; gespeichert in `usage.json`, live aktualisiert.
+- Neu: **Modellauswahl von Claude Code** – das Handy bekommt die Modelle und /-Befehle, die Claude Code auf dem Server kennt
+  (z. B. Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5), ohne eine Nachricht zu senden.
+
 ## [0.6.0] – 2026-12-21
 
 - Neu: **Dateien aus Antworten** für Handy und PC (`files:media`): Bilder, Videos, Ton, Markdown, Texte und PDF, auf die

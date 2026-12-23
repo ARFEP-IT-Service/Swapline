@@ -44,6 +44,7 @@ struct Session {
     pending: IndexMap<String, PendingReq>, busy: bool, outputs: HashSet<PathBuf>,
     stdin: mpsc::UnboundedSender<String>,
     pid: Option<u32>, exited: Arc<AtomicBool>,
+    last_cost: f64, // letzter Kostenstand der Sitzung (Claude Code meldet die Summe der ganzen Sitzung)
 }
 struct BashRun { pid: i32, run: u64 }
 
@@ -65,6 +66,8 @@ pub struct State {
     pub relay_state: (String, String),
     pub relay_task: Option<AbortHandle>,
     tabs_gen: u64,
+    // Limits und Gegenwert wie in Swapline am PC: { server: { limits, costUsd, days } } – in usage.json gespeichert
+    usage: Value,
 }
 
 pub struct App {
@@ -221,7 +224,7 @@ fn start_session(app: &Arc<App>, st: &mut State, dev: &Device, tab: Tab) -> Resu
     }
     let stdout = child.stdout.take().expect("stdout");
     let pid = child.id();
-    st.sessions.insert(key.clone(), Session { sid, dev_id: dev_id.clone(), tab_id: tab_id.clone(), tab: Tab { cwd, ..tab }, pending: IndexMap::new(), busy: false,
+    st.sessions.insert(key.clone(), Session { sid, dev_id: dev_id.clone(), tab_id: tab_id.clone(), tab: Tab { cwd, ..tab }, pending: IndexMap::new(), busy: false, last_cost: 0.0,
         outputs: HashSet::new(), stdin: tx, pid, exited: exited.clone() });
     let app2 = app.clone();
     tokio::spawn(async move {
@@ -247,6 +250,7 @@ fn on_claude_line(app: &Arc<App>, key: &str, sid: u64, dev_id: &str, tab_id: &st
     let Ok(m) = serde_json::from_str::<Value>(line) else { return };
     let mut st = app.st.lock().unwrap();
     let mut tabs = false;
+    let mut cost: Option<f64> = None;
     let t = m.get("type").and_then(|t| t.as_str()).unwrap_or("");
     let preview = if t == "assistant" && m.get("parent_tool_use_id").map(|p| p.is_null()).unwrap_or(true) {
         let txt = m.pointer("/message/content").and_then(|c| c.as_array()).map(|c| c.iter().filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("text"))
@@ -269,11 +273,32 @@ fn on_claude_line(app: &Arc<App>, key: &str, sid: u64, dev_id: &str, tab_id: &st
             }
         }
         if t == "result" { s.busy = false; tabs = true; }
+        if t == "result" { if let Some(total) = m["total_cost_usd"].as_f64() {
+            let delta = if total >= s.last_cost { total - s.last_cost } else { total };
+            s.last_cost = total;
+            cost = Some(delta);
+        } }
     }
     if let Some(p) = preview.filter(|p| !p.is_empty()) {
         let i = st.chat_info.entry(key.to_string()).or_default();
         i.preview = js_slice(&p, 90).to_string();
         i.updated = now_ms();
+    }
+    // Limits (rate_limit_event) und Gegenwert (result) wie am PC – für die Anzeige auf Handy und PC
+    let limits = (t == "rate_limit_event").then(|| m["rate_limit_info"].clone()).filter(|i| i.is_object());
+    if limits.is_some() || cost.map(|c| c > 0.0).unwrap_or(false) {
+        if !st.usage.is_object() { st.usage = json!({}); }
+        let u = &mut st.usage["server"];
+        if !u.is_object() { *u = json!({}); }
+        if let Some(mut l) = limits { l["seenAt"] = json!(now_ms()); u["limits"] = l; }
+        if let Some(c) = cost.filter(|c| *c > 0.0) {
+            u["costUsd"] = json!(u["costUsd"].as_f64().unwrap_or(0.0) + c);
+            let day = crate::util::today();
+            if !u["days"].is_object() { u["days"] = json!({}); }
+            u["days"][&day] = json!(u["days"][&day].as_f64().unwrap_or(0.0) + c);
+        }
+        save_usage(&st.usage);
+        st.broadcast("usage", &st.usage);
     }
     emit(&st, dev_id, tab_id, &m);
     if tabs { schedule_tabs(app, &mut st); }
@@ -361,6 +386,47 @@ fn finish_bash(st: &mut State, key: &str, dev_id: &str, tab_id: &str, id: &str, 
     emit(st, dev_id, tab_id, &json!({ "type": "swapline_bash", "id": id, "command": command, "state": "done", "code": code.unwrap_or(-1), "output": output, "from": host }));
 }
 
+// ---------- Limits/Gegenwert und Modelle ----------
+fn load_usage() -> Value { std::fs::read_to_string(config::file("usage.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).filter(|v: &Value| v.is_object()).unwrap_or(json!({})) }
+fn save_usage(u: &Value) {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let tmp = config::file("usage.json.tmp");
+    let _ = std::fs::remove_file(&tmp);
+    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp) {
+        if f.write_all(u.to_string().as_bytes()).is_ok() { let _ = std::fs::rename(&tmp, config::file("usage.json")); }
+    }
+}
+// Modelle und /-Befehle: Claude Code beantwortet die Steuer-Anfrage `initialize` – ohne eine Nachricht (keine Tokens).
+// Ergebnis wird gemerkt (bis zum nächsten Neustart oder refresh), leere Antworten nicht.
+static MODELS: Mutex<Option<Value>> = Mutex::new(None);
+async fn models(app: &Arc<App>, refresh: bool) -> Value {
+    let empty = json!({ "models": [], "account": null, "commands": [] });
+    if !refresh { if let Some(v) = MODELS.lock().unwrap().clone() { return v; } }
+    let Some(exe) = claude_exe(&app.st.lock().unwrap().cfg) else { return empty };
+    let mut c = claude_command(&exe);
+    c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio"])
+        .current_dir(home()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+    let Ok(mut child) = c.spawn() else { return empty };
+    let mut stdin = child.stdin.take().unwrap();
+    let _ = stdin.write_all(b"{\"type\":\"control_request\",\"request_id\":\"models\",\"request\":{\"subtype\":\"initialize\"}}\n").await;
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let found = tokio::time::timeout(Duration::from_secs(45), async {
+        while let Ok(Some(line)) = lines.next_line().await {
+            let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
+            if m["type"] == "control_response" && m.pointer("/response/request_id") == Some(&json!("models")) { return Some(m["response"]["response"].clone()); }
+        }
+        None
+    }).await.ok().flatten();
+    let _ = child.kill().await;
+    let Some(r) = found else { return empty };
+    let commands: Vec<Value> = r["commands"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["name"].is_string()).map(|c| json!({
+        "name": c["name"], "description": js_slice(c["description"].as_str().unwrap_or(""), 300), "argumentHint": js_slice(c["argumentHint"].as_str().unwrap_or(""), 80) })).collect();
+    let out = json!({ "models": if r["models"].is_array() { r["models"].clone() } else { json!([]) }, "account": r["account"], "commands": commands });
+    if out["models"].as_array().map(|a| !a.is_empty()).unwrap_or(false) { *MODELS.lock().unwrap() = Some(out.clone()); }
+    out
+}
+
 // ---------- Verlauf ----------
 fn session_file(id: &Value) -> Option<PathBuf> {
     let id = id.as_str().filter(|i| UUID_RE.is_match(i))?;
@@ -418,7 +484,7 @@ fn store(st: &State, dev: &Device) -> Value {
         "projectGroups": [], "favorites": [], "allowedFolders": st.cfg.folders, "settings": { "model": "", "effort": "", "permissionMode": "default" },
         "scope": { "limited": false, "accountsLimited": false, "newChats": true },
         "hostName": hn, "hostVersion": format!("server {VERSION}"), "allowBypass": dev.allow_bypass, "canEditProjects": false,
-        "reach": { "addresses": addresses(), "port": st.port, "relay": relay_reach(&st.cfg, dev) }, "servers": [],
+        "reach": { "addresses": addresses(), "port": st.port, "relay": relay_reach(&st.cfg, dev) }, "servers": [], "usage": st.usage,
     })
 }
 
@@ -443,7 +509,7 @@ pub async fn dispatch(app: &Arc<App>, dev: &Device, ch: &str, args: &[Value]) ->
                 Err(_) => json!({ "loggedIn": false, "error": "claude auth status: keine Antwort" }),
             })
         }
-        "profiles:models" => Ok(json!({ "models": [], "account": null, "commands": [] })),
+        "profiles:models" => Ok(models(app, g("refresh") == json!(true)).await),
         "tabs:list" => Ok(open_tabs_for(&app.st.lock().unwrap(), &dev.id)),
         "session:attach" => {
             let mut st = app.st.lock().unwrap();
@@ -761,7 +827,7 @@ pub async fn start(port: Option<u16>) -> Result<Arc<App>, String> {
     config::save(&cfg); // erzeugt hostId und je Gerät einen dialKey beim ersten Start
     let app = Arc::new(App {
         st: Mutex::new(State { cfg, port: 0, pairing: None, pairer: None, conns: HashMap::new(), fails: HashMap::new(), sessions: IndexMap::new(), attach_of: HashMap::new(),
-            chat_info: HashMap::new(), bash_runs: HashMap::new(), bash_context: HashMap::new(), upload_day: HashMap::new(), relay_state: ("off".into(), String::new()), relay_task: None, tabs_gen: 0 }),
+            chat_info: HashMap::new(), bash_runs: HashMap::new(), bash_context: HashMap::new(), upload_day: HashMap::new(), relay_state: ("off".into(), String::new()), relay_task: None, tabs_gen: 0, usage: load_usage() }),
         tls: OnceLock::new(), tasks: Mutex::new(Vec::new()), ids: AtomicU64::new(0),
     });
     let _ = app.tls.set(remote::tls_context(Arc::downgrade(&app)));

@@ -56,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.LinearProgressIndicator
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,6 +150,7 @@ fun HomeScreen(model: AppModel, hostId: String?, onHost: (String) -> Unit, onOpe
         Column(Modifier.fillMaxSize().padding(pad)) {
             UpdateBanner(model)
             Filters(model, h)
+            UsageBar(h)
             SecondaryTabRow(selectedTabIndex = tab) {
                 Tab(tab == 0, { tab = 0 }, text = { Text(tr("Chats", "Chats")) })
                 Tab(tab == 1, { tab = 1; model.loadHistory(h) }, text = { Text(tr("Verlauf", "History")) })
@@ -193,6 +196,42 @@ private fun Filters(model: AppModel, h: HostState) {
             }
         }
     }
+}
+
+// Limits des gewählten Kontos (5-Stunden- und Wochenlimit, wie unten links in Swapline am PC) und Gegenwert heute/gesamt.
+// Kommen von Claude Code mit jeder Antwort; vorher „nach der ersten Nachricht“.
+@Composable
+private fun UsageBar(h: HostState) {
+    val st = h.store ?: return
+    val u = h.usage[h.profileId ?: st.activeProfileId ?: ""] ?: h.usage.values.firstOrNull()
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val windows = listOfNotNull(u?.fiveHour?.let { tr("5-Stunden-Limit", "5-hour limit", "5 saatlik limit") to it }, u?.sevenDay?.let { tr("Wochenlimit", "Weekly limit", "Haftalık limit") to it })
+        if (windows.isEmpty()) Row {
+            Text(tr("Limits", "Limits", "Limitler"), fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(tr("nach der ersten Nachricht", "after the first message", "ilk mesajdan sonra"), fontSize = 12.sp, color = cs.onSurfaceVariant)
+        }
+        for ((label, w) in windows) {
+            val pct = (w.utilization * 100).roundToInt()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text("$pct %" + (w.resetsAt?.let { " · " + resetIn(it) } ?: ""), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+            LinearProgressIndicator(progress = { (w.utilization.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(4.dp),
+                color = if (pct >= 90) cs.error else if (pct >= 70) androidx.compose.ui.graphics.Color(0xFFF59E0B) else cs.primary, trackColor = cs.surfaceContainerHighest)
+        }
+        if (u?.costTotal != null) Row {
+            Text(tr("Gegenwert heute / gesamt", "Equivalent today / total", "Bugünkü / toplam karşılık"), fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(String.format(java.util.Locale.US, "$%.2f / $%.2f", u.costToday ?: 0.0, u.costTotal), fontSize = 12.sp)
+        }
+    }
+}
+// „in 2 Std 5 Min“ bis zum Zurücksetzen (Sekunden seit 1970)
+internal fun resetIn(sec: Long): String {
+    val m = maxOf(0L, (sec * 1000 - System.currentTimeMillis()) / 60000)
+    if (m < 60) return tr("in $m Min", "in $m min", "$m dk içinde")
+    val h = m / 60
+    return if (h < 48) tr("in $h Std ${m % 60} Min", "in $h h ${m % 60} min", "$h sa ${m % 60} dk içinde") else tr("in ${h / 24} T", "in ${h / 24} d", "${h / 24} gün içinde")
 }
 
 // Projekt-Filter: Zuordnung vom Haupt-PC (projectId) geht vor, sonst der Ordner des Chats

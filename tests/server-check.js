@@ -21,6 +21,7 @@ process.env.SWAPLINE_SERVER_DIR = path.join(tmp, 'config');
 process.env.SWAPLINE_SERVER_CLAUDE = path.join(__dirname, 'fake-claude.js');
 process.env.SWAPLINE_SERVER_NODE = process.execPath;
 process.env.SWAPLINE_SERVER_PORT = '0';
+process.env.FAKE_CLAUDE_LIMITS = '1'; // nachgebautes Claude Code meldet Limits und Kosten
 process.env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude');
 const work = path.join(tmp, 'projekt');
 fs.mkdirSync(work, { recursive: true });
@@ -100,6 +101,12 @@ async function op(o) { let r; const p = new Promise(x => { r = x; }); const s = 
     await until(() => events.some(e => e.msg?.type === 'result'));
     const answer = events.find(e => e.msg?.type === 'assistant')?.msg.message.content[0].text;
     check('Server: Antwort von Claude kommt beim Gerät an', answer === 'erlaubt: Hallo Server', answer);
+    // Limits und Gegenwert (wie am PC): im Stand und live als Ereignis „usage“; Modelle von Claude Code
+    await until(async () => (await client.call('store:get', [])).usage?.server?.limits, 5000);
+    const us = (await client.call('store:get', [])).usage?.server;
+    check('Server: Limits und Gegenwert für das Handy', us?.limits?.unifiedWindows?.five_hour?.utilization === 0.42 && Math.abs((us.costUsd || 0) - 0.25) < 1e-9 && fs.existsSync(path.join(process.env.SWAPLINE_SERVER_DIR, 'usage.json')), JSON.stringify(us));
+    const mdl = await client.call('profiles:models', [{ id: 'server' }]);
+    check('Server: Modelle von Claude Code (initialize)', mdl?.models?.some(m => m.value === 'claude-fable-5-1') && mdl.commands?.[0]?.name === 'review', JSON.stringify(mdl).slice(0, 200));
 
     // Angriffstest: neues Gerät ohne Häkchen darf kein „!“ und kein „Alles erlauben“
     let noBang0 = ''; try { await client.call('session:bash', [{ tab, command: 'echo nein' }]); } catch (e) { noBang0 = e.message; }

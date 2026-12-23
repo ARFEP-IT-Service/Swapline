@@ -893,7 +893,8 @@ function openChatSettingsMenu() {
 
   // Modell (die wichtigsten zuerst, ältere hinter "Weitere")
   items.push(el('div', { class: 'pm-sep' }), el('div', { class: 'pm-title' }, _('Modell')));
-  const list = (modelInfo[tk(t)]?.models || []).filter(m => m.value !== 'default');
+  const known = (modelInfo[tk(t)]?.models || []).filter(m => m.value !== 'default');
+  const list = known.length ? known : FALLBACK_MODELS.map(([value, displayName]) => ({ value, displayName }));
   const def = modelEntry(tk(t), 'default');
   const setModel = (value, label) => {
     done();
@@ -912,7 +913,7 @@ function openChatSettingsMenu() {
     if (showAllModels || more.some(m => m.value === t.model)) more.forEach(m => items.push(modelItem(m)));
     else items.push(el('button', { class: 'pm-more', onclick: e => { e.stopPropagation(); showAllModels = true; openChatSettingsMenu(); } }, _('Weitere Modelle ({n}) …', { n: more.length })));
   }
-  if (!list.length) items.push(el('div', { class: 'pm-note' }, _('Modelle werden geladen …')));
+  if (!known.length) items.push(el('div', { class: 'pm-note' }, _('Modelle werden geladen …')));
 
   // Aufwand als Segment-Leiste
   const levels = effortLevelsFor(tk(t), t.model);
@@ -2210,6 +2211,9 @@ function browseHistory(dir) {
 // Anhänge: Bilder (png/jpg/gif/webp bis 5 MB) gehen als Bild an Claude, andere Dateien als Pfad
 let attachments = [];
 const IMG_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+// Aktuelle Claude-Modelle als Ersatz, falls Claude Code keine Liste liefert (älteres Claude Code, Abfrage fehlgeschlagen).
+// Normalerweise kommt die Liste von Claude Code selbst – dann stehen dort auch neue Modelle, sobald Claude Code sie kennt.
+const FALLBACK_MODELS = [['claude-fable-5-1', 'Fable 5.1'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']];
 function renderAttachments() {
   const bar = $('#attachbar');
   bar.hidden = !attachments.length;
@@ -2694,7 +2698,8 @@ function openSettings() {
   const defName = defaultModelName(pid);
   const defEff = modelInfo[pid]?.effortLevel;
   const modelOpts = (modelInfo[pid]?.models || []).filter(m => m.value !== 'default').map(m => [m.value, m.displayName]);
-  if (!modelOpts.length) modelOpts.push(['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']);
+  // Ersatzliste, falls Claude Code (noch) keine Modelle gemeldet hat – sonst kommt die Liste immer von Claude Code selbst
+  if (!modelOpts.length) modelOpts.push(...FALLBACK_MODELS);
   const sel = (key, opts) => {
     const e = el('select', {}, opts.map(([v, l]) => el('option', { value: v, selected: (s[key] || '') === v }, l)));
     e.addEventListener('change', async () => {
