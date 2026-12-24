@@ -2322,7 +2322,8 @@ function createWindow() {
     title: 'Swapline',
     icon: path.join(__dirname, 'renderer', 'assets', 'swapline.ico'),
     autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    // Testlauf: auch verdeckt oder minimiert weiterzeichnen (sonst steht weiches Scrollen still, sobald jemand am PC arbeitet)
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !(DEV && process.env.SWAPLINE_TEST_JS) },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('focus', () => win.flashFrame(false));

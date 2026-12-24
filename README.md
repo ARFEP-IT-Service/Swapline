@@ -142,14 +142,14 @@ SWAPLINE_PROFILE=test cargo run --manifest-path rust/swapline-desktop/Cargo.toml
 | `src/renderer/i18n-tr.js` | Türkische Texte (auch für Dialoge und Meldungen des Hauptprozesses) |
 | `tests/` | Testlauf (`tests/run.js`) und Testdateien (`tests/ui/*.test.js`) |
 | `tools/` | Lizenzsammlung, Bundle-Prüfung, Release-Hilfen |
-| `.github/workflows/` | CI (Tests + Build) und Release (Tests, Build, Prüfsummen, Veröffentlichung) |
+| `.github/workflows/` | CI (Tests + Build) und Release als Ersatzweg |
 | `src/renderer/assets/swapline.ico`, `.svg` | App-Icon (exe, Fenster, Taskleiste, Benachrichtigungen, README) |
 
 Wie man mitmacht: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Versionen
 
-Swapline folgt [Semantic Versioning](https://semver.org/lang/de/) (MAJOR.MINOR.PATCH). Die Nummer steht nur in `package.json`; Änderungen je Version in [CHANGELOG.md](CHANGELOG.md). Ein Tag `vX.Y.Z` baut über GitHub Actions einen Release und veröffentlicht ihn selbst, sobald Tests und Build bestanden sind: Versionen ohne Zusatz (z. B. 0.1.2) als „Latest“ – installierte Apps bekommen das Update –, Versionen mit Zusatz (z. B. 0.2.0-beta.1) als Pre-release, die installierte Apps nicht anbieten. Schlägt ein Schritt fehl, entsteht kein Release.
+Swapline folgt [Semantic Versioning](https://semver.org/lang/de/) (MAJOR.MINOR.PATCH). Die Nummer steht nur in `package.json`; Änderungen je Version in [CHANGELOG.md](CHANGELOG.md). Veröffentlicht wird mit `node tools/release.js` auf dem eigenen PC (rund 3 Minuten; `--dry-run` testet und baut nur): Das Skript testet, baut, lädt Commit und Tag `vX.Y.Z` hoch und legt den Release an. Schlägt ein Schritt vorher fehl, wird nichts hochgeladen. Versionen ohne Zusatz (z. B. 0.1.2) werden „Latest“ – installierte Apps bekommen das Update –, Versionen mit Zusatz (z. B. 0.2.0-beta.1) ein Pre-release, das installierte Apps nicht anbieten. Ersatzweg über GitHub Actions: Tag hochladen, dann `gh workflow run release.yml --ref vX.Y.Z`.
 
 ## Lizenz
 

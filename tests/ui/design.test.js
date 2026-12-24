@@ -107,11 +107,13 @@ try {
   // Linie mit eigenen Fragen und „Jetzt antworten“
   const qt = currentTab();
   for (let i = 0; i < 12; i++) qt.items.push({ kind: 'me', text: `Frage ${i} mit ziemlich vielen Wörtern darin`, time: Date.now() }, { kind: 'ai', text: 'Antwort\n\n'.repeat(12), time: Date.now() });
-  renderMessages(); await sleep(250);
+  renderMessages(); await new Promise(r => requestAnimationFrame(r)); await sleep(250); // scrollt nach dem ersten Bild noch einmal ans Ende
   const qb = () => [...document.querySelectorAll('#qrail button')];
+  await until(() => qb()[11]?.classList.contains('on'), 4000);
   check('Fragen am Rand: gekürzt, letzte markiert', qb().length === 12 && qb()[0].textContent === 'Frage 0 mit ziemlich vielen Wörtern …' && qb()[11].classList.contains('on'), qb()[0]?.textContent);
   const dist = () => Math.round(qt.items.filter(x => x.kind === 'me')[2].el.getBoundingClientRect().top - $('#messages').getBoundingClientRect().top);
-  qb()[2].click(); await until(() => Math.abs(dist()) < 60 && qb()[2].classList.contains('on'), 4000); // weiches Scrollen abwarten
+  const mb = $('#messages'); mb.scrollBy = o => Element.prototype.scrollBy.call(mb, { ...o, behavior: 'auto' }); // ohne Animation: läuft in minimierten Fenstern nicht
+  qb()[2].click(); await until(() => Math.abs(dist()) < 60 && qb()[2].classList.contains('on'), 4000); delete mb.scrollBy;
   check('Klick auf eine Frage springt dorthin', qb()[2].classList.contains('on') && Math.abs(dist()) < 60, dist() + '/' + qb().findIndex(b => b.classList.contains('on')));
   qt.running = true; appendItem(qt, { kind: 'me', queued: true, text: 'Zwischenfrage', time: Date.now() });
   const hint = () => document.querySelectorAll('#messages .queued button').length;

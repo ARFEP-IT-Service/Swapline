@@ -1,16 +1,17 @@
 name: Release
 
-# Builds and PUBLISHES a release for a version tag (v0.1.2, v0.2.0-beta.1 …) with Swapline-Setup-<version>.exe,
-# the ZIP, latest.yml (update info) and SHA-256 checksums.
+# Fallback. Releases are normally built, tested and published from the maintainer's PC with `node tools/release.js`
+# (about 3 minutes). If that is not possible, push the tag and start this workflow for it (about 30 minutes):
+#   gh workflow run release.yml --ref v0.1.2
+# It builds and PUBLISHES a release for that tag with Swapline-Setup-<version>.exe, the ZIP, latest.yml (update info)
+# and SHA-256 checksums. Started for a branch, it only builds and uploads the artifact.
 #   - version without suffix (0.1.2)        → normal release, marked "Latest" → installed apps get the update
 #   - version with suffix (0.2.0-beta.1)    → pre-release, not "Latest"     → installed apps ignore it
 #     (they read latest.yml only from the release marked "Latest")
 # The release is only created after tests, version check and build have passed; if any step fails,
 # the workflow is red and nothing is published. The builds are not code-signed.
 on:
-  push:
-    tags: ["v*"]
-  workflow_dispatch:   # builds and uploads the artifact only; publishing needs a tag
+  workflow_dispatch:
 
 permissions:
   contents: write   # create the release

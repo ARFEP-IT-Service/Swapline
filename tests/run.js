@@ -3,6 +3,7 @@
 //
 //   npm test                 alle Tests (ohne Netz, ohne Claude-Aufrufe)
 //   npm test -- security     nur Dateien, deren Name "security" enthält
+//   npm test -- --no-ui      nur die Prüfungen ohne Oberfläche (tools/release.js startet die Teile gleichzeitig)
 //
 // Das Testprofil nutzt ein eigenes Konto in einem Temp-Ordner – echte Konten und Einstellungen bleiben unberührt.
 'use strict';
@@ -13,8 +14,9 @@ const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const electron = require(path.join(root, 'node_modules', 'electron'));
-const filter = process.argv[2] || '';
-const files = fs.readdirSync(path.join(__dirname, 'ui')).filter(f => f.endsWith('.test.js') && f.includes(filter)).sort();
+const noUi = process.argv[2] === '--no-ui';
+const filter = noUi ? '' : process.argv[2] || '';
+const files = fs.readdirSync(path.join(__dirname, 'ui')).filter(f => !noUi && f.endsWith('.test.js') && f.includes(filter)).sort();
 const helpers = fs.readFileSync(path.join(__dirname, 'ui', '_helpers.js'), 'utf8');
 const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
 
@@ -244,7 +246,7 @@ for (const file of files) {
   const t0 = Date.now();
   // SWAPLINE_DESKTOP=tauri: dieselben Prüfungen gegen Swapline Desktop (Tauri, Debug-Build aus rust/swapline-desktop)
   const tauri = process.env.SWAPLINE_DESKTOP === 'tauri';
-  spawnSync(tauri ? path.join(root, 'rust', 'swapline-desktop', 'target', 'debug', 'swapline-desktop.exe') : electron, tauri ? [] : ['.'], {
+  spawnSync(tauri ? path.join(root, 'rust', 'swapline-desktop', 'target', 'debug', 'swapline-desktop.exe') : electron, tauri ? [] : ['.', '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows'], { // Fenster auch hinter anderen weiterzeichnen
     cwd: root, timeout: 180000, stdio: 'ignore',
     env: { ...process.env, SWAPLINE_PROFILE: profile, SWAPLINE_TEST_JS: script, SWAPLINE_TEST_OUT: out, SWAPLINE_SCREENSHOT_DELAY: '1500', SWAPLINE_TEST_AUTOPAIR: '1' },
   });
