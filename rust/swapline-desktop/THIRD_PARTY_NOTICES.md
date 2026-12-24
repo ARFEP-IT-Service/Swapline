@@ -14,6 +14,7 @@ Lizenztexte liegen im Ordner `licenses/` neben `Swapline.exe`.
 | OpenSSL 3 (built in via the `openssl-src` crate) | see `licenses/rust/CRATES.md` | TLS-PSK for remote access, HTTPS for updates and web images | Apache-2.0 | `licenses/rust/openssl-src-*/OpenSSL-LICENSE.txt` |
 | marked | 18.1.3 | Markdown rendering of chat messages | MIT | `licenses/marked-18.1.3.txt` |
 | DOMPurify | 3.4.17 | Sanitizing rendered Markdown | Apache-2.0 OR MPL-2.0 (used under Apache-2.0) | `licenses/dompurify-3.4.17-LICENSE.txt`, `licenses/dompurify-3.4.17-LICENSE-MPL.txt` |
+| Mermaid (contains code derived from d3-sankey, d3-array, d3-shape, d3-hierarchy, d3-format, fmin, @braintree/sanitize-url and mermaid-ascii) | 13.0.0 | Drawing diagrams in artifacts | MIT; derived parts MIT, BSD-3-Clause and ISC | `licenses/mermaid-13.0.0.txt` |
 | Rust standard library | – | Runtime | MIT OR Apache-2.0 | https://github.com/rust-lang/rust |
 
 Installer only (`Swapline-Setup-<version>.exe`) / nur im Installer:

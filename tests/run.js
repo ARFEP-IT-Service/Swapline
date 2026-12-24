@@ -144,6 +144,10 @@ if (!filter || 'helpers'.includes(filter)) { // Hilfsagenten (Haiku/Sonnet) nur 
   let agents = null; try { agents = JSON.parse(on[on.indexOf('--agents') + 1]); } catch {}
   const ok = !off.includes('--agents') && !!agents && agents['swapline-light']?.model === 'haiku' && agents['swapline-medium']?.model === 'sonnet'
     && Object.values(agents).every(a => a.description && a.prompt) && on[on.indexOf('--model') + 1] === 'opus';
+  const art = claudeArgs({ model: 'opus' }, { artifacts: true }), rustHint = /ARTIFACT_HINT: &str = "([^"]+)"/.exec(fs.readFileSync(path.join(root, 'rust', 'swapline-desktop', 'src', 'core.rs'), 'utf8'))?.[1];
+  const artOk = !off.includes('--append-system-prompt') && !!rustHint && art[art.indexOf('--append-system-prompt') + 1] === rustHint;
+  if (artOk) passed++; else failed++;
+  console.log(`  ${artOk ? '✓' : '✕'} Artefakte: Hinweis für Claude nur mit Einstellung, gleicher Text in beiden Fassungen`);
   const S1 = '11111111-1111-4111-8111-111111111111', A1 = '22222222-2222-4222-8222-222222222222';
   const br = claudeArgs({ sessionId: S1, resumeAt: A1 }), noSess = claudeArgs({ resumeAt: A1 });
   const brOk = br.join(' ').includes(`--resume ${S1} --resume-session-at ${A1} --fork-session`) && !noSess.includes('--resume-session-at');

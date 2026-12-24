@@ -7,6 +7,18 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.32.0] – 2026-12-24
+
+- Neu: **Artefakte** – Seiten (HTML), Grafiken (SVG), Diagramme (Mermaid) und Dokumente (Markdown), die Claude schreibt, öffnen
+  sich neben dem Chat: Vorschau oder Code, alle Versionen, Kopieren, Speichern, Vollbild, im Browser öffnen. Der Knopf mit dem
+  Würfel oben im Chat zeigt alle Artefakte des Chats; Codeblöcke haben einen Knopf „Vorschau“.
+- Artefakte laufen abgeschottet: kein Zugriff auf Swapline oder Dateien, Internet nur nach „Erlauben“. Tritt ein Fehler auf,
+  übernimmt „Claude beheben lassen“ ihn ins Eingabefeld.
+- Claude legt Ergebnisse zum Ansehen von selbst im Ordner „artifacts“ an (abschaltbar: Einstellungen → Neue Chats → Artefakte).
+- Weihnachtsdeko überarbeitet: Lichterkette in Bögen zwischen den Leisten, weicher Schnee mit Wind, der auch von den Seiten
+  kommt und unten liegen bleibt.
+- Intern: Veröffentlichen direkt vom eigenen PC (`tools/release.js`).
+
 ## [0.31.0] – 2026-12-24
 
 - Neu: **Menü „⋯“** an jedem Chat, in der Liste und oben im Chat: umbenennen, verschieben, daneben öffnen, schließen.

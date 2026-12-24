@@ -55,7 +55,7 @@ fn track_bg_task(s: &mut Session, m: &Value) {
 
 pub fn start_session(tab: Tab) -> Result<(), String> {
     let helpers = crate::store::settings()["helpers"] == json!(true);
-    let args = core::claude_args(&tab, helpers);
+    let args = core::claude_args(&tab, helpers, crate::store::settings()["artifacts"] != json!(false));
     let mut cmd = match &tab.ssh {
         Some(srv_id) => {
             let srv = crate::ssh::server(srv_id).ok_or("Server unbekannt")?;

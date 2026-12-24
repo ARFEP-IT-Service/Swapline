@@ -135,7 +135,7 @@ function setPage(p) {
   $('#projects-pop').hidden = true;
   if (p === 'projects') renderProjectsPage();
   if (p === 'chat') { const t = currentTab(); if (t?.unread) { t.unread = false; renderList(); } }
-  renderTop();
+  renderTop(); syncArtifact();
 }
 // Ansicht wechseln und die Liste zeigen (ohne einen Chat zu öffnen)
 async function showProject(id) {

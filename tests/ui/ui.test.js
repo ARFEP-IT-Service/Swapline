@@ -405,8 +405,8 @@
   check('Datei von Claude: Vorschau im Chat mit Name und Markdown', !!fp && fp.querySelector('.fp-name').textContent.includes('notiz.md') && !!fp.querySelector('.fp-body h1') && fp.querySelector('.fp-body h1').textContent === 'Überschrift');
   document.body.append(prev); await sleep(50); prev.remove();
   check('Datei von Claude: Skripte in der Vorschau werden nicht ausgeführt', !window.__xss && !fp.querySelector('script') && !fp.querySelector('[onerror]'));
-  const codePrev = renderItem(tw, { kind: 'tool', name: 'Write', input: { file_path: WORK + '/a.html', content: '<b>fett</b>' }, result: 'ok' }).querySelector('.fp-body');
-  check('Datei von Claude: HTML wird als Text gezeigt, nicht dargestellt', codePrev.querySelector('pre')?.textContent === '<b>fett</b>' && !codePrev.querySelector('b'));
+  const codePrev = renderItem(tw, { kind: 'tool', name: 'Write', input: { file_path: WORK + '/a.html', content: '<b>fett</b>' }, result: 'ok' });
+  check('Datei von Claude: HTML wird im Chat nicht dargestellt', codePrev.matches('.tool') && !codePrev.querySelector('iframe') && !codePrev.textContent.includes('fett'));
   const BS = String.fromCharCode(92);
   const okInfo = await api.files.info(WORK, 'probe.png'), batInfo = await api.files.info(WORK, 'skript.bat');
   check('Datei öffnen: Bild im Projektordner ja, Skript nur im Explorer', okInfo.ok && okInfo.canOpen && batInfo.ok && !batInfo.canOpen

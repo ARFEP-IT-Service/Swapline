@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src artifact: http://artifact.localhost; base-uri 'none'; form-action 'none'">
   <title>Swapline</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -96,6 +96,7 @@
             </div>
             <div class="ch-controls">
               <button class="icon-btn" id="ch-more" data-pid="ch-more" title="Umbenennen, verschieben …"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button>
+              <button class="icon-btn" id="ch-art" data-pid="ch-art" title="Artefakte dieses Chats" hidden><svg viewBox="0 0 24 24"><path d="M12 3 4 7.500v9L12 21l8-4.500v-9ZM4 7.500l8 4.500 8-4.500M12 12v9"/></svg><span></span></button>
               <button class="icon-btn pane-btn" title="Zweiten Chat daneben öffnen (Strg+#)"></button>
               <button class="chat-chip" id="ch-settings" data-pid="ch-settings" title="Konto, Modell, Aufwand, Berechtigungen"></button>
             </div>
@@ -147,6 +148,7 @@
   <script src="emoji.js"></script>
   <script src="shell.js"></script>
   <script src="xmas.js"></script>
+  <script src="artifacts.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -18,54 +18,97 @@ function applyXmas() {
 }
 function setXmas(patch) { uiSet('xmas', { ...xmasSet(), ...patch }); applyXmas(); }
 
-const BULBS = ['#E5484D', '#F0B94A', '#46A758', '#5BA6FF'];
-function wireSvg(n) {
-  let p = 'M0 2', b = '';
+// Lichterkette: hängt in Bögen zwischen den beiden Leisten oben (nicht über ihnen), jede Birne mit weichem Schein
+const BULBS = ['#F2555A', '#FFC457', '#4FBF73', '#62A8FF', '#FF9A4D'];
+let wireSize = '';
+function drawWire() {
+  const box = $('#xmas .wirebox'), l = $('.isl.tl')?.getBoundingClientRect(), r = $('.isl.tr')?.getBoundingClientRect(); if (!box || !l || !r) return;
+  const x0 = l.right / uiScale(box), w = Math.round(r.left / uiScale(box) - x0), size = Math.round(x0) + ' ' + w;
+  if (size === wireSize && box.firstChild) return;
+  wireSize = size; box.hidden = w < 70; box.style.left = x0 + 'px'; box.style.width = w + 'px';
+  const n = Math.max(1, Math.round(w / 170)), step = w / n, rnd = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); }; // feste „Zufalls“-Werte: gleiche Kette bei jedem Zeichnen
+  let path = '', bulbs = '', k = 0;
   for (let i = 0; i < n; i++) {
-    const x = i * 60; p += ` Q${x + 30} 18 ${x + 60} 2`;
-    [[12, 8], [30, 11], [48, 8]].forEach(([dx, y], k) => { const c = (i * 3 + k) % 4; b += `<g class="bu b${c}"><rect x="${x + dx - 1.5}" y="${y - 1}" width="3" height="3" fill="#5F646A" stroke="none"/><ellipse cx="${x + dx}" cy="${y + 5.5}" rx="2.8" ry="4" fill="${BULBS[c]}" stroke="none"/></g>`; });
+    const a = [i * step, i ? 5 : 24], b = [(i + 1) * step, i === n - 1 ? 24 : 5], sag = Math.min(34, 14 + step * .11) * (.8 + rnd(i) * .35), cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2 + sag * 1.5;
+    path += `M${a} Q${cx} ${cy} ${b}`;
+    const m = Math.max(2, Math.round(step / 34));
+    for (let j = 0; j < m; j++, k++) {
+      const t = (j + .5) / m, u = 1 - t, x = u * u * a[0] + 2 * u * t * cx + t * t * b[0], y = u * u * a[1] + 2 * u * t * cy + t * t * b[1], c = k % BULBS.length;
+      const tilt = ((b[1] - a[1]) * .1 + (t - .5) * -26 + (rnd(k + 7) - .5) * 14).toFixed(1);
+      bulbs += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${tilt})"><circle class="glow" style="animation-delay:-${(rnd(k + 3) * 6).toFixed(1)}s" cy="9" r="17" fill="url(#xg${c})"/><rect x="-2" y="-1" width="4" height="4.500" rx="1" fill="#3E4A44"/><path d="M-2.200 3.200C-5 6-4.600 11 0 15 4.600 11 5 6 2.200 3.200Z" fill="${BULBS[c]}"/><path d="M-2 6Q-2.900 8.500-1.500 10.800" stroke="#fff" stroke-opacity=".75" stroke-width="1.100" stroke-linecap="round" fill="none"/></g>`;
+    }
   }
-  return `<svg class="wire" width="${n * 60}" height="22" viewBox="0 0 ${n * 60} 22"><path d="${p}" stroke="#5F646A" stroke-width="1.2"/>${b}</svg>`;
+  const defs = BULBS.map((c, i) => `<radialGradient id="xg${i}"><stop offset="0" stop-color="${c}" stop-opacity=".62"/><stop offset=".45" stop-color="${c}" stop-opacity=".2"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('');
+  box.innerHTML = `<svg class="wire" style="width:${w}px;height:80px" viewBox="0 0 ${w} 80"><defs>${defs}</defs><path d="${path}" fill="none" stroke="#3E4A44" stroke-width="1.500" stroke-linecap="round"/>${bulbs}</svg>`;
 }
+const uiScale = e => e.currentCSSZoom || 1;
+const wireWatch = new ResizeObserver(() => drawWire());
 const TREE_SVG = '<svg viewBox="0 0 90 116"><rect x="40" y="94" width="10" height="13" fill="#7A4F2E"/><path d="M45 16 67 46H57L75 70H63L82 96H8L27 70H15L33 46H23Z" fill="#2B8A4B"/><path d="M45 16 67 46H57L75 70H63L82 96H45Z" fill="#237540"/><path d="m45 3 3.4 7 7.6 1-5.600 5.300 1.400 7.600L45 20.200l-6.800 3.700 1.400-7.600L34 11l7.600-1Z" fill="#F5C542"/><path d="M29 49q16 9 31-1M21 74q24 11 46-1" fill="none" stroke="#F5C542" stroke-width="1.6"/><circle class="bu b0" cx="45" cy="36" r="3.6" fill="#E5484D"/><circle class="bu b1" cx="36" cy="60" r="3.6" fill="#F0B94A"/><circle class="bu b3" cx="55" cy="63" r="3.6" fill="#5BA6FF"/><circle class="bu b3" cx="27" cy="86" r="3.6" fill="#5BA6FF"/><circle class="bu b0" cx="45" cy="82" r="3.6" fill="#E5484D"/><circle class="bu b1" cx="64" cy="87" r="3.6" fill="#F0B94A"/><g><rect x="2" y="97" width="20" height="16" rx="2" fill="#E5484D"/><path d="M12 97v16M2 104h20" stroke="#FFF" stroke-width="2.500"/><path d="M12 97q-7-8-8-3t8 3q7-8 8-3t-8 3" fill="none" stroke="#E5484D" stroke-width="2"/><rect x="66" y="100" width="17" height="13" rx="2" fill="#5BA6FF"/><path d="M74.500 100v13M66 106h17" stroke="#FFF" stroke-width="2"/></g></svg>';
 const MAN_SVG = '<svg viewBox="0 0 80 104"><ellipse cx="40" cy="99" rx="30" ry="4" fill="#000" opacity=".18"/><g class="arm"><path d="M58 56 74 40M69 45l1-8M70 44l7 0" stroke="#7A4F2E" stroke-width="2.600" fill="none" stroke-linecap="round"/></g><path d="M22 57 7 66M12 63l-5-3" stroke="#7A4F2E" stroke-width="2.600" fill="none" stroke-linecap="round"/><circle cx="40" cy="78" r="21" fill="#F4F8FC" stroke="#BFD0E2"/><circle cx="40" cy="53" r="16" fill="#F4F8FC" stroke="#BFD0E2"/><circle cx="40" cy="32" r="12.500" fill="#F4F8FC" stroke="#BFD0E2"/><path d="M28 41q12 7 24 0l1 5q-13 7-26 0Z" fill="#E5484D"/><path d="m46 45 6 13-6 2-4-13Z" fill="#C93A40"/><circle cx="36" cy="30" r="1.700" fill="#1C1D1F"/><circle cx="45" cy="30" r="1.700" fill="#1C1D1F"/><path d="m40 33-11 3 11 1.500Z" fill="#F08A35"/><path d="M36 38q5 3 9 0" stroke="#1C1D1F" fill="none" stroke-width="1.200"/><circle cx="40" cy="56" r="1.800" fill="#1C1D1F"/><circle cx="40" cy="63" r="1.800" fill="#1C1D1F"/><rect x="26" y="18" width="28" height="4" rx="2" fill="#30343A"/><rect x="31" y="3" width="18" height="16" rx="2" fill="#30343A"/><rect x="31" y="13" width="18" height="4" fill="#E5484D"/></svg>';
 const HAT_SVG = '<svg class="hat" viewBox="0 0 27 21"><path d="M4 15Q7 2 17 3q6 1 7 8l-3 1q-1-3-3-3l2 6Z" fill="#E5484D"/><rect x="2" y="13.500" width="20" height="5" rx="2.500" fill="#FFF"/><circle cx="23" cy="12.500" r="2.800" fill="#FFF"/></svg>';
 function buildXmas() {
   const say = el('span', { class: 'say', hidden: true });
   $('#app').append(el('div', { id: 'xmas' },
-    el('canvas', { class: 'snow', 'aria-hidden': 'true' }), el('div', { class: 'wirebox', 'aria-hidden': 'true', html: wireSvg(48) }),
+    el('canvas', { class: 'snow', 'aria-hidden': 'true' }), el('div', { class: 'wirebox', 'aria-hidden': 'true' }),
     el('div', { class: 'sleigh', 'aria-hidden': 'true' }, el('span', {}, '🦌'), el('span', {}, '🦌'), el('span', { class: 'sl' }, '🛷', el('i', {}, '🎅'))),
     el('button', { class: 'tree', title: _('Frohe Weihnachten!'), 'aria-label': _('Weihnachtsbaum'), onclick: e => xmasParty(e.currentTarget), html: TREE_SVG }),
     el('div', { class: 'man' }, say, el('button', { title: _('Hallo!'), 'aria-label': _('Schneemann'), onclick: () => snowmanTalk(), html: MAN_SVG }))));
   if (!$('.isl.tl .hat')) $('.isl.tl').insertAdjacentHTML('afterbegin', HAT_SVG);
+  wireSize = ''; drawWire(); for (const e of ['.isl.tl', '.isl.tr', '#app']) wireWatch.observe($(e));
   setTimeout(flySleigh, 4000);
 }
 
 // ---------- Schnee ----------
-let snowFrame = 0, snowLast = 0, flakes = [], snowW = 0, snowH = 0;
+// Weiche Flocken in drei Tiefen. Der Wind dreht langsam und weht sie auch von links und rechts herein; unten bleiben sie
+// liegen: Die Schneedecke wächst im Lauf von Minuten, an den Rändern höher.
+let snowFrame = 0, snowLast = 0, flakes = [], snowW = 0, snowH = 0, snowSprite = null, snowDark = null, drift = [];
+const DRIFT = 8; // Breite einer Spalte der Schneedecke
 const snowActive = () => document.documentElement.hasAttribute('data-x-schnee') && !calmMotion.matches && !document.hidden && !!$('#xmas .snow');
 function scheduleSnow() { if (!snowFrame && snowActive()) snowFrame = requestAnimationFrame(drawSnow); }
-function newFlake(y) { const z = Math.random(); return { x: Math.random() * snowW, y, z, r: 1 + z * 2.4, v: 14 + z * 30, p: Math.random() * 6.3, star: z > .86 }; }
+function newFlake(x, y) {
+  const z = Math.random() ** 1.7; // viele kleine ferne, wenige große nahe
+  return { x, y, z, r: 1.1 + z * 4.2 + Math.random() * .7, v: 17 + z * 46 + Math.random() * 9, a: z > .82 ? .34 : .4 + Math.random() * .45, p: Math.random() * 6.3, f: .5 + Math.random() * 1.1, s: 5 + Math.random() * 13 };
+}
+const driftMax = x => { const e = Math.min(x, snowW - x) / Math.max(1, snowW); return 9 + 26 * Math.exp(-e * 11) + 4 * Math.sin(x / 97) + 3 * Math.sin(x / 41 + 2); };
+function snowSetup(cv, q) {
+  snowW = cv.clientWidth; snowH = cv.clientHeight; cv.width = Math.round(snowW * q); cv.height = Math.round(snowH * q);
+  flakes = Array.from({ length: Math.min(190, Math.round(snowW * snowH / 6500)) }, () => newFlake(Math.random() * snowW, Math.random() * snowH));
+  drift = Array.from({ length: Math.ceil(snowW / DRIFT) + 2 }, (_x, i) => Math.max(1, driftMax(i * DRIFT) * .4));
+}
+function snowColor() {
+  snowDark = isDark(); snowSprite = document.createElement('canvas'); snowSprite.width = snowSprite.height = 32;
+  const g = snowSprite.getContext('2d'), c = snowDark ? '236,243,252' : '142,172,206', gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, `rgba(${c},1)`); gr.addColorStop(.35, `rgba(${c},.85)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+}
 function drawSnow(t) {
   snowFrame = 0;
   if (!snowActive()) return;
   snowFrame = requestAnimationFrame(drawSnow);
-  if (t - snowLast < 32) return; // höchstens 30 Bilder je Sekunde
+  if (t - snowLast < 15) return; // höchstens rund 60 Bilder je Sekunde
   const dt = Math.min(.1, (t - snowLast) / 1000); snowLast = t;
-  const cv = $('#xmas .snow'), g = cv.getContext('2d'), q = devicePixelRatio || 1;
-  if (snowW !== cv.clientWidth || snowH !== cv.clientHeight || cv.width !== Math.round(snowW * q)) {
-    snowW = cv.clientWidth; snowH = cv.clientHeight; cv.width = Math.round(snowW * q); cv.height = Math.round(snowH * q);
-    flakes = Array.from({ length: Math.min(110, Math.round(snowW * snowH / 10000)) }, () => newFlake(Math.random() * snowH));
-  }
+  const cv = $('#xmas .snow'), g = cv.getContext('2d'), q = devicePixelRatio || 1, T = t / 1000;
+  if (snowW !== cv.clientWidth || snowH !== cv.clientHeight || cv.width !== Math.round(snowW * q)) snowSetup(cv, q);
+  if (snowDark !== isDark()) snowColor();
   g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, snowW, snowH);
-  g.fillStyle = g.strokeStyle = isDark() ? 'rgb(225,236,250)' : 'rgb(120,160,205)'; g.lineWidth = 1;
+  const wind = 34 * Math.sin(T / 13) + 15 * Math.sin(T / 4.7 + 1) + 7 * Math.sin(T / 1.9);
   flakes.forEach((f, i) => {
-    f.y += f.v * dt; f.p += dt; f.x += Math.sin(f.p) * 9 * dt;
-    if (f.y > snowH + 8) flakes[i] = newFlake(-8);
-    g.globalAlpha = .3 + f.z * .45; g.beginPath();
-    if (f.star) { for (let a = 0; a < 3; a++) { const w = f.p * .3 + a * Math.PI / 3, x = Math.cos(w) * 5, y = Math.sin(w) * 5; g.moveTo(f.x - x, f.y - y); g.lineTo(f.x + x, f.y + y); } g.stroke(); }
-    else { g.arc(f.x, f.y, f.r, 0, 6.3); g.fill(); }
+    f.p += dt * f.f;
+    f.x += (wind * (.45 + f.z) + Math.sin(f.p * 2) * f.s) * dt; f.y += f.v * (1 + .18 * Math.sin(f.p * 3)) * dt;
+    const m = f.r + 6, c = Math.max(0, Math.min(drift.length - 1, Math.round(f.x / DRIFT)));
+    if (f.y > snowH - drift[c]) { // gelandet: Decke wächst, eine neue Flocke fällt von oben
+      if (drift[c] < driftMax(c * DRIFT)) drift[c] += .05 + f.r * .035;
+      flakes[i] = newFlake(Math.random() * snowW, -m); return;
+    }
+    if (f.x < -m || f.x > snowW + m) { flakes[i] = newFlake(f.x < 0 ? snowW + m : -m, Math.random() * snowH * .85); return; } // hinausgeweht: auf der anderen Seite kommt eine neue herein
+    g.globalAlpha = f.a; g.drawImage(snowSprite, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
   });
+  for (let i = 1; i < drift.length - 1; i++) drift[i] += ((drift[i - 1] + drift[i + 1]) / 2 - drift[i]) * Math.min(1, dt * .8); // Schnee rutscht zur Seite
+  g.globalAlpha = 1;
+  const gr = g.createLinearGradient(0, snowH - 40, 0, snowH);
+  if (snowDark) { gr.addColorStop(0, 'rgba(244,248,253,.97)'); gr.addColorStop(1, 'rgba(204,219,236,.92)'); } else { gr.addColorStop(0, 'rgba(226,236,247,1)'); gr.addColorStop(1, 'rgba(190,209,230,1)'); }
+  g.fillStyle = gr; g.beginPath(); g.moveTo(-DRIFT, snowH + 2); g.lineTo(-DRIFT, snowH - drift[0]);
+  for (let i = 0; i < drift.length - 1; i++) g.quadraticCurveTo(i * DRIFT, snowH - drift[i], (i + .5) * DRIFT, snowH - (drift[i] + drift[i + 1]) / 2);
+  g.lineTo(snowW + DRIFT * 2, snowH - drift.at(-1)); g.lineTo(snowW + DRIFT * 2, snowH + 2); g.fill();
 }
 document.addEventListener('visibilitychange', scheduleSnow);
 

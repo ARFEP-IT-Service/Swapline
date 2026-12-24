@@ -26,7 +26,8 @@ const HELPER_AGENTS = {
   },
 };
 
-function claudeArgs(tab, { helpers = false } = {}) {
+const ARTIFACT_HINT = 'Swapline, the chat window the user is working in, shows HTML, SVG, Markdown and Mermaid files you write next to the chat as artifacts. When the user asks for a self-contained result to look at or use (a page, mockup, diagram, chart, report or small interactive tool) and names no location, write it with the Write tool as one file named artifacts/<short-name>.html, .svg, .md or .mmd in the working directory, and change it there with Edit. HTML artifacts must be self-contained: inline CSS and JavaScript, no external files, no network access. Do not do this for project code, short answers or snippets.';
+function claudeArgs(tab, { helpers = false, artifacts = false } = {}) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
     '--permission-prompt-tool', 'stdio', '--include-partial-messages'];
   if (tab.sessionId) args.push('--resume', tab.sessionId);
@@ -38,6 +39,7 @@ function claudeArgs(tab, { helpers = false } = {}) {
   else if (tab.permissionMode && tab.permissionMode !== 'default') args.push('--permission-mode', tab.permissionMode);
   if (tab.effort) args.push('--effort', tab.effort);
   if (helpers) args.push('--agents', JSON.stringify(HELPER_AGENTS));
+  if (artifacts) args.push('--append-system-prompt', ARTIFACT_HINT);
   return args;
 }
 

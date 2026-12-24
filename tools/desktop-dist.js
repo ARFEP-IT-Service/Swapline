@@ -14,6 +14,8 @@ fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
 fs.copyFileSync(path.join(root, 'node_modules', 'marked', 'lib', 'marked.umd.js'), path.join(out, 'vendor', 'marked.umd.js'));
 fs.copyFileSync(path.join(root, 'node_modules', 'dompurify', 'dist', 'purify.min.js'), path.join(out, 'vendor', 'purify.min.js'));
 
+fs.copyFileSync(path.join(root, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js'), path.join(out, 'vendor', 'mermaid.min.js')); // nur für Diagramme, läuft im Rahmen der Artefakte
+
 const CSP_IPC = "connect-src ipc: http://ipc.localhost";
 for (const f of ['index.html', 'pair-confirm.html']) {
   const p = path.join(out, f);

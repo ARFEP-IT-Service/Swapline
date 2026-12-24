@@ -17,6 +17,11 @@ fs.copyFileSync(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'));
 fs.copyFileSync(path.join(app, 'THIRD_PARTY_NOTICES.md'), path.join(out, 'THIRD_PARTY_NOTICES.md'));
 for (const f of ['marked-18.1.3.txt', 'dompurify-3.4.17-LICENSE.txt', 'dompurify-3.4.17-LICENSE-MPL.txt', 'Installer-NSIS-COPYING.txt'])
   fs.copyFileSync(path.join(root, 'licenses', f), path.join(out, 'licenses', f));
+// Mermaid (Diagramme): eigene Lizenz und die Hinweise auf übernommenen Code (d3 u. a.) aus dem Kopf der Datei
+const mermaid = path.join(root, 'node_modules', 'mermaid'), mermaidVersion = require(path.join(mermaid, 'package.json')).version;
+const mermaidHead = /^\/\*!([\s\S]*?)\*\//.exec(fs.readFileSync(path.join(mermaid, 'dist', 'mermaid.min.js'), 'utf8'));
+if (!mermaidHead) throw new Error('Mermaid: Hinweise zu übernommenem Code fehlen');
+fs.writeFileSync(path.join(out, 'licenses', `mermaid-${mermaidVersion}.txt`), fs.readFileSync(path.join(mermaid, 'LICENSE'), 'utf8') + '\n\n' + mermaidHead[1].trim() + '\n');
 execFileSync(process.execPath, [path.join(__dirname, 'collect-rust-licenses.js'), path.join(app, 'Cargo.toml'), 'x86_64-pc-windows-msvc', path.join(out, 'licenses', 'rust'), 'openssl-src'], { stdio: 'inherit' });
 
 const notices = fs.readFileSync(path.join(out, 'THIRD_PARTY_NOTICES.md'), 'utf8');

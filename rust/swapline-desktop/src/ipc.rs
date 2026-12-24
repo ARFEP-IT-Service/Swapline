@@ -35,7 +35,7 @@ async fn settings_set(patch: &Value) -> Value {
         let good = match k.as_str() {
             "model" => is_model(v) && v.is_string(), "effort" => one_of(v, &EFFORTS), "theme" => one_of(v, &THEMES), "notify" => one_of(v, &NOTIFY), "sound" => one_of(v, &SOUND),
             "toolView" => one_of(v, &TOOLVIEW), "notifyStay" => one_of(v, &NOTIFYSTAY), "updateMode" => one_of(v, &crate::store::UPDATE_MODES), "language" => one_of(v, &LANGS),
-            "emoji" | "helpers" | "speak" => v.is_boolean(),
+            "emoji" | "helpers" | "artifacts" | "speak" => v.is_boolean(),
             "voice" => v.as_str().map(|s| s.chars().count() <= 120 && !s.chars().any(|c| (c as u32) < 0x20)).unwrap_or(false),
             "speakRate" => v.as_f64().map(|r| (0.5..=2.0).contains(&r)).unwrap_or(false),
             "permissionMode" => {
@@ -217,6 +217,8 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
         "web:image" => crate::http::fetch_web_image(a0.as_str().unwrap_or("")).await,
         "files:info" => crate::files::info(&a0),
         "files:open" => crate::files::open(&a0),
+        "artifact:put" => crate::artifact::put(&a0),
+        "artifact:save" => crate::artifact::save(&a0).await,
         "chat:export" => crate::files::export_chat(&a0).await,
         "attach:pick" => crate::files::attach_pick().await,
         "task:readOutput" => crate::sessions::read_task_output(&a0),

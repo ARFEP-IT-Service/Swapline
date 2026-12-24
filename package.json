@@ -1,7 +1,7 @@
 {
   "name": "swapline",
   "productName": "Swapline",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "description": "Messenger-artige Oberfläche für Claude Code mit Kontowechsel",
   "main": "src/main.js",
   "author": "ARFEP – IT-Service",
@@ -93,7 +93,8 @@
   "devDependencies": {
     "@electron/asar": "3.4.1",
     "electron": "^45.2.3",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "mermaid": "13.0.0"
   },
   "license": "MIT",
   "homepage": "https://arfep.de/",

@@ -35,8 +35,11 @@ pub fn helper_agents() -> Value {
     })
 }
 
+// Hinweis für Claude: eigenständige Ergebnisse als Datei anlegen, die Swapline als Artefakt neben dem Chat zeigt
+const ARTIFACT_HINT: &str = "Swapline, the chat window the user is working in, shows HTML, SVG, Markdown and Mermaid files you write next to the chat as artifacts. When the user asks for a self-contained result to look at or use (a page, mockup, diagram, chart, report or small interactive tool) and names no location, write it with the Write tool as one file named artifacts/<short-name>.html, .svg, .md or .mmd in the working directory, and change it there with Edit. HTML artifacts must be self-contained: inline CSS and JavaScript, no external files, no network access. Do not do this for project code, short answers or snippets.";
+
 // Startparameter für einen Chat (stream-json, Rückfragen über stdio)
-pub fn claude_args(tab: &Tab, helpers: bool) -> Vec<String> {
+pub fn claude_args(tab: &Tab, helpers: bool, artifacts: bool) -> Vec<String> {
     let mut a: Vec<String> = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
         "--permission-prompt-tool", "stdio", "--include-partial-messages"].iter().map(|s| s.to_string()).collect();
     if let Some(sid) = &tab.session_id {
@@ -50,6 +53,7 @@ pub fn claude_args(tab: &Tab, helpers: bool) -> Vec<String> {
     else if !tab.permission_mode.is_empty() && tab.permission_mode != "default" { a.extend(["--permission-mode".into(), tab.permission_mode.clone()]); }
     if !tab.effort.is_empty() { a.extend(["--effort".into(), tab.effort.clone()]); }
     if helpers { a.extend(["--agents".into(), helper_agents().to_string()]); }
+    if artifacts { a.extend(["--append-system-prompt".into(), ARTIFACT_HINT.into()]); }
     a
 }
 
@@ -459,10 +463,10 @@ mod tests {
     use super::*;
     #[test] fn args_like_pc() {
         let t = Tab { id: "abcdef".into(), session_id: Some("s".into()), resume_at: Some("u".into()), permission_mode: "bypassPermissions".into(), effort: "high".into(), ..Default::default() };
-        let a = claude_args(&t, false).join(" ");
+        let a = claude_args(&t, false, false).join(" ");
         assert!(a.contains("--resume s --resume-session-at u --fork-session") && a.contains("--dangerously-skip-permissions") && a.ends_with("--effort high"));
         let t2 = Tab { permission_mode: "plan".into(), resume_at: Some("u".into()), ..Default::default() };
-        let a2 = claude_args(&t2, true).join(" ");
+        let a2 = claude_args(&t2, true, false).join(" ");
         assert!(a2.contains("--agents") && a2.contains("swapline-light"));
         assert!(a2.contains("--permission-mode plan") && !a2.contains("resume"));
     }

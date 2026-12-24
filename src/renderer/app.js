@@ -172,7 +172,7 @@ function closePane(i) {
   if (focusedPane > i) focusedPane--;
   p.root.remove();
   panes.forEach((x, j) => x.root.classList.toggle('focused', j === focusedPane));
-  renderPaneButtons(); renderList();
+  renderPaneButtons(); renderList(); syncArtifact();
   if (!activeTabId && page === 'chat') setPage('home');
 }
 const initials = name => (name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -1285,6 +1285,7 @@ function renderChat() {
   if (!modelInfo[tk(t)] && (!t.host || hostConnected(t.host))) loadModels(t.profileId, false, t.host).then(() => { if (currentTab() === t) renderChatChip(t); });
   renderMessages();
   updateComposer();
+  syncArtifact();
 }
 
 function updateComposer() {
@@ -1328,10 +1329,10 @@ function renderMessages(keepFromBottom) {
     t.loadingOlder ? _('Lade …') : '↑ ' + _('Ältere Nachrichten laden'))));
   const mode = toolView();
   for (const it of t.items) {
-    if (it.kind === 'tool' && mode === 'hidden') { it.el = null; continue; }
+    if (it.kind === 'tool' && mode === 'hidden' && !showsArt(t, it)) { it.el = null; continue; }
     it.el = renderItem(t, it);
     if (!it.el) continue;
-    if (it.kind === 'tool' && mode === 'compact') placeTool(it.el, null, wrap); else wrap.append(it.el);
+    if (it.kind === 'tool' && mode === 'compact' && !showsArt(t, it)) placeTool(it.el, null, wrap); else wrap.append(it.el);
   }
   t.typingEl = el('div', { class: 'typing', hidden: !(t.running && !t.streamItem) }, el('i'), el('i'), el('i'));
   wrap.append(t.typingEl);
@@ -1349,15 +1350,16 @@ function appendItem(t, it) {
   if (t.id !== activeTabId) { const p = paneOf(t); if (p) withPane(p, () => appendItem(t, it)); return; }
   const box = $('#messages');
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
-  if (it.kind === 'tool' && toolView() === 'hidden') { it.el = null; return; }
+  if (it.kind === 'tool' && toolView() === 'hidden' && !showsArt(t, it)) { it.el = null; return; }
   it.el = renderItem(t, it);
-  if (it.el && it.kind === 'tool' && toolView() === 'compact') placeTool(it.el, t.typingEl);
+  if (it.el && it.kind === 'tool' && toolView() === 'compact' && !showsArt(t, it)) placeTool(it.el, t.typingEl);
   else if (it.el) { it.el.classList.add('enter'); t.typingEl.before(it.el); }
   if (it.kind === 'me') renderQuestions(t);
   if (nearBottom || it.kind === 'me' || it.kind === 'perm' || it.kind === 'question') box.scrollTop = box.scrollHeight;
 }
 function refreshItem(t, it) {
   if (t.id !== activeTabId) { const p = paneOf(t); if (p) withPane(p, () => refreshItem(t, it)); return; }
+  if (artTool(it)) artChanged(t, it);
   if (!it.el) return;
   const box = $('#messages');
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
@@ -1525,7 +1527,11 @@ function renderItem(t, it) {
           it.time ? el('span', { class: 'msg-time left' }, msgTime(it.time)) : null,
           el('button', { class: 'copy-answer', title: _('Antwort kopieren (Markdown)'), onclick: e => copyText(it.text, e.currentTarget) }, _('Kopieren'))));
     }
-    case 'tool': return it.name === 'Write' && typeof it.input?.content === 'string' && it.input.file_path ? el('div', {}, renderTool(it), renderFilePreview(t, it)) : renderTool(it);
+    case 'tool': {
+      const extra = artTool(it) && !(it.name === 'Write' && artKind(it.input.file_path) === 'md') ? artCard(t, it) : it.name === 'Write' && typeof it.input?.content === 'string' && it.input.file_path ? renderFilePreview(t, it) : null;
+      if (!extra) return renderTool(it);
+      return artTool(it) && toolView() !== 'all' ? extra : el('div', {}, renderTool(it), extra); // Artefakte sind Ergebnisse: auch ohne Werkzeug-Aufrufe sichtbar
+    }
     case 'bash': return renderBash(t, it);
     case 'perm': return renderPerm(t, it);
     case 'question': return renderQuestion(t, it);
@@ -1546,6 +1552,7 @@ function enhanceCode(root) {
   root.querySelectorAll('pre').forEach(pre => {
     const btn = el('button', { class: 'copy', onclick: () => copyText(pre.querySelector('code')?.innerText || pre.innerText, btn) }, _('Kopieren'));
     pre.append(btn);
+    const show = artSnippet(pre); if (show) pre.append(show);
   });
 }
 
@@ -1616,6 +1623,7 @@ function renderFilePreview(t, it) {
       el('span', { class: 'fp-name', title: file }, '📄 ' + name),
       el('span', { class: 'muted' }, lines === 1 ? _('1 Zeile') : _('{n} Zeilen', { n: lines })),
       el('span', { class: 'grow' }),
+      isArtWrite(it) && it.result != null && !it.isError ? el('button', { class: 'ghost small', title: _('Neben dem Chat ansehen'), onclick: () => openArtifact(t, { key: artKey(file) }) }, _('Ansehen')) : null,
       el('button', { class: 'ghost small', title: _('Inhalt kopieren'), onclick: e => copyText(text, e.currentTarget) }, _('Kopieren'))),
     body);
   fill();
@@ -2910,6 +2918,9 @@ function openSettings() {
     (() => { const cb = el('input', { type: 'checkbox', checked: store.settings.helpers === true }); cb.onchange = async () => { store = await api.setSettings({ helpers: cb.checked }); toast(_('Gilt für neu gestartete Chats')); };
       return el('div', {}, el('label', { class: 'row', style: 'margin:6px 0 2px' }, cb, _('Kleine Aufgaben an günstigere Modelle abgeben')),
         el('p', { class: 'hint' }, _('Claude gibt leichte Aufgaben (Tests laufen lassen, suchen, Logs zusammenfassen) an Haiku und mittlere (kleine Änderungen, einfache Tests) an Sonnet ab – das spart Nutzung des großen Modells. Gleiches Konto und gleiche Rückfragen wie im Chat.'))); })(),
+    (() => { const cb = el('input', { type: 'checkbox', checked: store.settings.artifacts !== false }); cb.onchange = async () => { store = await api.setSettings({ artifacts: cb.checked }); toast(_('Gilt für neu gestartete Chats')); };
+      return el('div', {}, el('label', { class: 'row', style: 'margin:6px 0 2px' }, cb, _('Artefakte')),
+        el('p', { class: 'hint' }, _('Claude legt Seiten, Diagramme und Berichte, um die du bittest, als Datei im Ordner „artifacts“ an. Swapline zeigt sie neben dem Chat.'))); })(),
     el('label', { class: 'field' }, el('span', {}, _('Berechtigungen für neue Chats')), sel('permissionMode', [['default', _('Nachfragen')], ['acceptEdits', _('Änderungen erlauben')], ['plan', _('Nur planen')], ['bypassPermissions', _('Alles erlauben (--dangerously-skip-permissions)')]])),
     store.bypassAcknowledged ? el('div', { class: 'row' },
       el('span', { class: 'hint', style: 'flex:1' }, _('Die Warnung zu „Alles erlauben“ wurde bestätigt und erscheint nicht mehr.')),
@@ -3281,6 +3292,7 @@ function bindPane(root) {
   q('chat-view').addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); focusPane(panes.indexOf(paneByRoot(root))); $('#chat-view').classList.add('dropping'); } });
   q('chat-view').addEventListener('dragleave', e => { if (e.target === q('chat-view') || !e.relatedTarget) q('chat-view').classList.remove('dropping'); });
   q('chat-view').addEventListener('drop', e => { focusPane(panes.indexOf(paneByRoot(root))); q('chat-view').classList.remove('dropping'); if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+  q('ch-art').onclick = () => { const t = currentTab(); if (!t) return; if (artOpen.has(t.id)) closeArtifact(); else openArtifact(t, { key: artifactsOf(t)[0]?.key }); };
   q('ch-more').onclick = e => { const t = currentTab(); if (t) openChatMenu(e, t); };
   q('ch-title').ondblclick = () => renameChat(); // Hinweis „Doppelklick zum Umbenennen“ steht als title in index.html
   q('ch-cwd').onclick = () => { const t = currentTab(); if (t?.cwd) api.openPath(t.cwd); };
@@ -3369,6 +3381,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
   if (e.key === 'Escape') {
     if ($('.popmenu')) return closeMenus();
+    if (artMax && !$('#modal-root').children.length) { artMax = false; return syncArtifact(); }
     if (!$('#projects-pop').hidden) { $('#projects-pop').hidden = true; return; }
     if ($('#modal-root').children.length) return $('#modal-root').replaceChildren();
     const t = currentTab(); if (page === 'chat' && t?.running) tapi(t).session.interrupt(t.id);

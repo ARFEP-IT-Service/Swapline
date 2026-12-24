@@ -2,6 +2,7 @@
 // Die Oberfläche kommt unverändert aus src/renderer (tools/desktop-dist.js), window.api über src/bridge.js.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod artifact;
 mod app;
 mod cc_update;
 mod claude;
@@ -66,11 +67,16 @@ fn main() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .register_uri_scheme_protocol("artifact", |ctx, req| {
+            if ctx.webview_label() != "main" { return tauri::http::Response::builder().status(404).body(Vec::new()).unwrap(); }
+            artifact::serve(req.uri().path(), || ctx.app_handle().asset_resolver().get("vendor/mermaid.min.js".into()).map(|a| a.bytes))
+        })
         .invoke_handler(tauri::generate_handler![ipc])
         .setup(|a| {
             app::init(a.handle().clone());
-            let mut init_js = include_str!("bridge.js").to_string();
-            init_js.push_str(&migrate::local_storage_script());
+            // WebView2 fügt Startskripte auch in Unterrahmen ein: die Brücke und übernommene Daten nur ins Hauptfenster, nie in den
+            // Rahmen eines Artefakts
+            let init_js = format!("if (window.top === window) {{\n{}\n{}\n}}", include_str!("bridge.js"), migrate::local_storage_script());
             let index = tauri::WebviewUrl::App("index.html".into());
             let mut wb = tauri::WebviewWindowBuilder::new(a, "main", index);
             // Debug-Build: immer eigener WebView2-Speicher (localStorage) – nie der Ordner der installierten App. Testprofile im

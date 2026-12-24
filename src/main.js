@@ -1,5 +1,5 @@
 // Swapline – Hauptprozess: Fenster, Konten (Profile), Claude-Prozesse, Verlauf.
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, safeStorage, protocol } = require('electron');
 const { spawn, execFile, execFileSync } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -331,7 +331,7 @@ function trackBgTask(s, m) {
 }
 function startSession(tab) {
   const profile = profileById(tab.profileId);
-  const args = claudeArgs(tab, { helpers: getStore().settings.helpers === true });
+  const args = claudeArgs(tab, { helpers: getStore().settings.helpers === true, artifacts: getStore().settings.artifacts !== false });
 
   const proc = tab.ssh ? spawnSsh(tab.ssh, claudeOnServer(args, tab.cwd)) : spawnClaude(args, profile, { chat: true, cwd: tab.cwd && fs.existsSync(tab.cwd) ? tab.cwd : HOME });
   // lastCost: letzter Kostenstand der Sitzung. Beim Fortsetzen (--resume) startet Claude Code mit den bisherigen Kosten
@@ -628,6 +628,7 @@ handle('settings:set', (_e, patch) => {
     else if (k === 'language' && LANGS.includes(v)) ok.language = v;
     else if (k === 'emoji' && typeof v === 'boolean') ok.emoji = v;
     else if (k === 'helpers' && typeof v === 'boolean') ok.helpers = v;
+    else if (k === 'artifacts' && typeof v === 'boolean') ok.artifacts = v;
     else if (k === 'speak' && typeof v === 'boolean') ok.speak = v; // Antworten vorlesen (Windows-Stimmen, im Fenster)
     else if (k === 'voice' && typeof v === 'string' && v.length <= 120 && !/[\u0000-\u001f]/.test(v)) ok.voice = v;
     else if (k === 'speakRate' && typeof v === 'number' && v >= 0.5 && v <= 2) ok.speakRate = Math.round(v * 10) / 10;
@@ -2431,7 +2432,36 @@ else if (process.env.SWAPLINE_TEST_APPDATA) migrateFromLegacy(process.env.SWAPLI
 // der installierten App an die Entwicklungsversion weiter
 if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'de.arfep.swapline' : 'de.arfep.swapline.dev');
 
+// Artefakte: wie rust/swapline-desktop/src/artifact.rs, hier unter artifact://localhost/<Kennung>
+protocol.registerSchemesAsPrivileged([{ scheme: 'artifact', privileges: { standard: true, secure: true } }]);
+const artifactDocs = new Map();
+const artifactPolicy = net => { const n = net ? ' https:' : ''; return `sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: artifact://localhost/lib/${n}; style-src 'unsafe-inline' data: blob:${n}; img-src data: blob:${n}; font-src data:${n}; media-src data: blob:${n}; connect-src data: blob:${n}; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'`; };
+handle('artifact:put', (_e, { html, net } = {}) => {
+  if (typeof html !== 'string' || html.length > 6e6) return { error: tr('Zu groß für die Vorschau', 'Too large for the preview') };
+  const id = crypto.randomBytes(16).toString('hex');
+  artifactDocs.set(id, { html, net: net === true });
+  while (artifactDocs.size > 8) artifactDocs.delete(artifactDocs.keys().next().value);
+  return { url: 'artifact://localhost/' + id };
+});
+handle('artifact:save', async (_e, { name, content } = {}) => {
+  const ext = /\.(html|svg|md|mmd)$/.exec(String(name || ''))?.[1];
+  if (!ext || typeof content !== 'string' || content.length > 6e6) return { error: tr('Ungültig', 'Invalid') };
+  const file = (cleanName(String(name).slice(0, -ext.length - 1), 'Artefakt').replace(/[\\/:*?"<>|]/g, '-').trim() || 'Artefakt') + '.' + ext;
+  const r = await dialog.showSaveDialog(win, { title: tr('Artefakt speichern', 'Save artifact'), defaultPath: path.join(app.getPath('documents'), file), filters: [{ name: ext, extensions: [ext] }] });
+  if (r.canceled || !r.filePath) return { cancelled: true };
+  if (isUnc(r.filePath)) return { error: tr('Netzwerkpfade sind nicht erlaubt', 'Network paths are not allowed') };
+  fs.writeFileSync(r.filePath, content, 'utf8');
+  return { ok: true, path: r.filePath };
+});
+function serveArtifact(req) {
+  const p = new URL(req.url).pathname, base = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' };
+  if (p === '/lib/mermaid.js') return new Response(fs.readFileSync(path.join(__dirname, '..', 'node_modules', 'mermaid', 'dist', 'mermaid.min.js')), { headers: { ...base, 'Content-Type': 'text/javascript; charset=utf-8' } });
+  const d = artifactDocs.get(p.slice(1));
+  return new Response(d ? d.html : '', { status: d ? 200 : 404, headers: { ...base, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': artifactPolicy(!!d?.net) } });
+}
+
 app.whenReady().then(() => {
+  protocol.handle('artifact', serveArtifact);
   purgeEmbeddedLoginData(app.getPath('userData'));
   // Arbeitsordner aus Claude Codes eigenem Verlauf freigeben (einmal, im Hintergrund) – damit bestehende Chats gültig bleiben
   setTimeout(() => {
