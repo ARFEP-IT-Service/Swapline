@@ -72,8 +72,8 @@ function checkPrivate(dir) {
   const needles = [os.homedir()].flatMap(p => [p, p.replace(/\\/g, '/'), p.replace(/\\/g, '\\\\')]).map(p => p.toLowerCase());
   for (const f of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!f.isFile()) continue;
-    const file = path.join(f.parentPath, f.name), data = fs.readFileSync(file);
-    const texts = [data.toString('latin1').toLowerCase(), data.toString('utf16le').toLowerCase(), data.subarray(1).toString('utf16le').toLowerCase()];
+    const text = fs.readFileSync(path.join(f.parentPath, f.name)).toString('latin1').toLowerCase();
+    const texts = [text, text.replaceAll('\0', '')]; // ohne Nullbytes: auch UTF-16-Texte finden
     if (needles.some(n => texts.some(t => t.includes(n)))) throw new Error(`${f.name} enthält den Benutzerordner dieses PCs`);
   }
 }
