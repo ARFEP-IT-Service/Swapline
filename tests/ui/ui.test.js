@@ -19,8 +19,13 @@
 
   // Umbenennen
   $('#ch-title').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-  const ti = $('#ch-title input'); ti.value = '  Neuer   Name s '; key(ti, 'Enter');
-  check('Chat umbenennen (Leerzeichen bereinigt, „s“ bleibt)', t.title === 'Neuer Name s', t.title);
+  const ti = $('.modal.rename input'); ti.value = '  Neuer   Name s ';
+  renderChat(); // laufende Antwort zeichnet den Kopf neu – Eingabe darf nicht verloren gehen
+  check('Umbenennen bleibt offen, während der Chat neu gezeichnet wird', $('.modal.rename input') === ti && document.activeElement === ti);
+  key(ti, 'Enter');
+  check('Chat umbenennen (Leerzeichen bereinigt, „s“ bleibt)', t.title === 'Neuer Name s' && $('#ch-title').textContent === 'Neuer Name s' && !$('.modal.rename'), t.title);
+  t.sessionId = 'sess-umbenannt'; rememberTitle(t); t.sessionId = null;
+  check('Umbenannter Chat heißt auch im Verlauf so', sessionTitle({ sessionId: 'sess-umbenannt', title: 'Alt' }) === 'Neuer Name s' && sessionTitle({ sessionId: 'x', title: 'Alt' }) === 'Alt');
 
   // Werkzeug-Aufrufe
   const tool = (name, result = 'ok') => ({ kind: 'tool', id: Math.random().toString(36), name, input: { command: 'ls' }, result });

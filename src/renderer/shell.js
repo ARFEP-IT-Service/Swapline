@@ -39,6 +39,91 @@ const accent = () => (ACCENTS.includes(uiGet('accent')) ? uiGet('accent') : 'bla
 function applyAccent() { document.documentElement.dataset.accent = accent(); }
 applyAccent();
 
+// ---------- Größe der Oberfläche ----------
+// 'auto': in großen Fenstern wächst alles mit (halb so stark wie das Fenster), sonst fester Wert. Strg + / − / 0 ändern ihn.
+const ZOOMS = ['auto', 0.9, 1, 1.1, 1.25, 1.5];
+const zoomPref = () => (ZOOMS.includes(uiGet('zoom')) ? uiGet('zoom') : 'auto');
+let zoomNow = 1;
+const autoZoom = (w, h) => Math.round(Math.min(1.6, 1 + Math.max(0, Math.min(w / 1280, h / 800) - 1) / 2) * 20) / 20;
+function applyZoom() {
+  const z = zoomPref() === 'auto' ? autoZoom(innerWidth * zoomNow, innerHeight * zoomNow) : zoomPref();
+  if (z === zoomNow || !innerWidth) return;
+  zoomNow = z;
+  api.setZoom(z);
+}
+function stepZoom(d) { // 0 = zurück auf automatisch
+  const f = ZOOMS.slice(1), next = d > 0 ? f.find(z => z > zoomNow + .001) : f.findLast(z => z < zoomNow - .001);
+  if (d && !next) return;
+  uiSet('zoom', d ? next : 'auto'); applyZoom();
+  toast(d ? _('Größe: {n} %', { n: Math.round(next * 100) }) : _('Größe: automatisch'));
+}
+let zoomTimer = null;
+window.addEventListener('resize', () => { clearTimeout(zoomTimer); zoomTimer = setTimeout(applyZoom, 200); });
+
+// ---------- Zurück / Vorwärts ----------
+// Seitentasten der Maus und Alt + ←/→ wie im Browser: Seite, Projekt und offener Chat
+const nav = { stack: [], at: -1, busy: false, timer: null };
+const navState = () => ({ page, pid: page === 'home' ? activeProjectId() : null, loose: page === 'home' && looseOnly, tab: page === 'chat' ? activeTabId : null });
+const sameNav = (a, b) => !!a && a.page === b.page && a.pid === b.pid && a.loose === b.loose && a.tab === b.tab;
+function noteNav() { // Zwischenstände (Projekt wechselt, dann die Seite) erst sammeln
+  clearTimeout(nav.timer);
+  nav.timer = setTimeout(() => {
+    if (nav.busy || !store) return;
+    const s = navState();
+    if (sameNav(nav.stack[nav.at], s) || (s.page === 'chat' && !s.tab)) return;
+    nav.stack = [...nav.stack.slice(0, nav.at + 1), s].slice(-60); nav.at = nav.stack.length - 1;
+  }, 60);
+}
+async function goNav(d) {
+  if (nav.busy) return;
+  closeMenus();
+  if ($('#modal-root').children.length) { if (d < 0) $('#modal-root').replaceChildren(); return; } // erst Dialog oder Einstellungen schließen
+  const ok = s => (s.page === 'chat' ? tabs.some(t => t.id === s.tab) : s.page !== 'home' || s.pid === 'all' || !!project(s.pid) || String(s.pid).startsWith('host:'));
+  let i = nav.at + d;
+  while (nav.stack[i] && (!ok(nav.stack[i]) || sameNav(nav.stack[i], navState()))) i += d; // geschlossene Chats überspringen
+  const s = nav.stack[i];
+  if (!s) return;
+  nav.busy = true; clearTimeout(nav.timer);
+  try {
+    if (s.page === 'chat') await openTab(s.tab);
+    else if (s.page === 'home') { await showProject(s.pid); if (s.loose) { looseOnly = true; renderList(); } }
+    else setPage(s.page);
+    nav.at = i;
+  } finally { clearTimeout(nav.timer); nav.busy = false; }
+}
+for (const ev of ['mousedown', 'mouseup']) window.addEventListener(ev, e => {
+  if (e.button !== 3 && e.button !== 4) return;
+  e.preventDefault(); e.stopPropagation();
+  if (ev === 'mouseup') goNav(e.button === 3 ? -1 : 1);
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.altKey && !e.ctrlKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); goNav(e.key === 'ArrowLeft' ? -1 : 1); }
+  if (e.ctrlKey && !e.altKey && ['+', '=', '-', '0'].includes(e.key)) { e.preventDefault(); stepZoom(e.key === '0' ? 0 : e.key === '-' ? -1 : 1); }
+});
+
+// ---------- Eigene Fragen am rechten Rand ----------
+// Linie mit einem Punkt je Frage; Klick springt dorthin. Breite Fenster zeigen die ersten Wörter, schmale erst beim Zeigen.
+const shortQuestion = s => { const w = String(s || '').replace(/[#*_`>]+/g, ' ').trim().split(/\s+/); return w.slice(0, 6).join(' ').slice(0, 48) + (w.length > 6 ? ' …' : ''); };
+function renderQuestions(t = currentTab()) {
+  const box = $('#qrail'); if (!box) return;
+  const qs = (t?.items || []).filter(it => it.kind === 'me' && it.el);
+  box.hidden = qs.length < 2;
+  if (box.hidden) return box.replaceChildren();
+  fill(box, el('div', { class: 'qs' }, qs.map(it => el('button', { title: String(it.text || '').slice(0, 300), onclick: () => {
+    $('#messages').scrollBy({ top: it.el.getBoundingClientRect().top - $('#messages').getBoundingClientRect().top - 14, behavior: calmMotion.matches ? 'auto' : 'smooth' });
+  } }, el('span', {}, shortQuestion(it.text)), el('i')))));
+  markQuestion();
+}
+function markQuestion() {
+  const box = $('#qrail'), t = currentTab(); if (!box || box.hidden || !t) return;
+  const m = $('#messages'), top = m.getBoundingClientRect().top + 90, qs = t.items.filter(it => it.kind === 'me' && it.el), btns = [...box.querySelectorAll('button')];
+  let on = qs.findLastIndex(it => it.el.getBoundingClientRect().top <= top);
+  if (m.scrollHeight - m.scrollTop - m.clientHeight < 4) on = qs.length - 1; // ganz unten: die letzte Frage
+  on = Math.max(0, on);
+  btns.forEach((b, i) => b.classList.toggle('on', i === on));
+  const b = btns[on]; if (b && (b.offsetTop < box.scrollTop || b.offsetTop + b.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = b.offsetTop - box.clientHeight / 2;
+}
+
 // ---------- Seiten ----------
 // home = Chatliste (alle, eines Projekts oder eines Geräts), projects = alle Projekte und Gruppen, chat = offener Chat
 let page = 'home';
@@ -93,6 +178,7 @@ function renderTop() {
     oncontextmenu: e => { e.preventDefault(); openProjectForm(pr); }, ...dropOn(['text/chat', 'text/project'], e => onRailDrop(e, pr.id)) },
   avatar(pr, 'xs'), el('span', {}, pr.name), tabs.some(t => t.projectId === pr.id && t.unread) ? el('i', { class: 'news' }) : null)));
   $('#top-sep').hidden = !$('#pins').children.length;
+  noteNav();
   renderDock();
 }
 // Leiste unten: nur Chats, die warten oder arbeiten; der Rest steht in der Liste

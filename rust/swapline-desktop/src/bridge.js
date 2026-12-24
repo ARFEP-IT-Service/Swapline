@@ -75,6 +75,7 @@
     },
     openPath: p => invoke('shell:openPath', p),
     focusWindow: () => invoke('app:focus'),
+    setZoom: f => invoke('ui:zoom', f),
     attention: () => invoke('app:attention'),
     readTaskOutput: file => invoke('task:readOutput', file),
     exportChat: data => invoke('chat:export', data),

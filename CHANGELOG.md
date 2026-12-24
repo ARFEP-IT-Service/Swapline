@@ -7,6 +7,19 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.31.0] – 2026-12-24
+
+- Neu: **Menü „⋯“** an jedem Chat, in der Liste und oben im Chat: umbenennen, verschieben, daneben öffnen, schließen.
+- Neu: **Chat in ein anderes Projekt verschieben** mit Auswahl nach Gruppen und Suche (bisher nur per Rechtsklick oder Ziehen).
+- Neu: **Eigene Fragen am rechten Rand** – Linie mit einem Punkt je Frage und den ersten Wörtern; Klick springt dorthin.
+- Neu: **„Jetzt antworten“** – wer schreibt, während Claude arbeitet, sieht, dass die Nachricht erst nach dem laufenden Schritt
+  gelesen wird, und kann diesen Schritt abbrechen, damit Claude sofort antwortet.
+- Neu: **Zurück und Vorwärts** mit den Seitentasten der Maus oder Alt + ←/→.
+- Neu: **Größe der Oberfläche** passt sich großen Fenstern an; fester Wert in den Einstellungen oder mit Strg + Plus/Minus/0.
+- Behoben: **Umbenennen** – eigener Dialog, der auch bei laufender Antwort offen bleibt und den Chat aus der Liste nicht mehr
+  öffnet. Das Menü ragt bei vielen Projekten nicht mehr aus dem Fenster. Der neue Name bleibt auch bei Chats eines
+  Haupt-PCs und im Verlauf erhalten.
+
 ## [0.30.0] – 2026-12-24
 
 - **Eingabefeld ganz unten:** Im Chat sitzt das Eingabefeld jetzt am unteren Rand. Konto und Verbrauch stehen links daneben,

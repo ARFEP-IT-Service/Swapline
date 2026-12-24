@@ -223,6 +223,8 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
         "clipboard:write" => crate::files::clipboard(&a0),
         "shell:openPath" => crate::files::open_path(&a0),
         "notify:show" => crate::files::notify(&a0),
+        // Größe der Oberfläche (Einstellung bzw. automatisch nach Fenstergröße)
+        "ui:zoom" => json!(local && a0.as_f64().filter(|f| (0.8..=2.0).contains(f)).is_some_and(|f| crate::app::set_zoom(f))),
         "app:focus" => { crate::app::focus_main(); Value::Null }
         "app:attention" => crate::files::attention(),
         "dictation:start" => crate::files::dictation(),

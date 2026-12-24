@@ -90,6 +90,8 @@ pub fn save_file(title: &str, dir: Option<std::path::PathBuf>, name: &str, filte
     d.blocking_save_file().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
 }
 
+pub fn set_zoom(f: f64) -> bool { main_window().is_some_and(|w| w.set_zoom(f).is_ok()) }
+
 pub fn focus_main() {
     if let Some(w) = main_window() { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
 }

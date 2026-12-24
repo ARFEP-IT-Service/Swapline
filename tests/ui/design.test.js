@@ -43,6 +43,22 @@ try {
   check('Projekte-Menü: Filter', $('#rail-projects').textContent.includes('Webshop') && !$('#rail-projects').textContent.includes('Blog'));
   document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
   check('Projekte-Menü schließt bei Klick daneben', !vis('#projects-pop'));
+  // Umbenennen und Verschieben aus der Liste, auch mit sehr vielen Projekten
+  const allP = store.projects;
+  store.projects = [...allP, ...Array.from({ length: 60 }, (_, i) => ({ id: 'mp' + i, name: 'Viele ' + i, color: '#5BA6FF' }))];
+  const first = () => tabs.find(x => x.id === 'd0'), rowOf = title => [...document.querySelectorAll('#list .item.chat')].find(e => e.querySelector('.title').textContent === title);
+  await click(rowOf('Fertig 0').querySelector('.dots'));
+  const mr = $('.popmenu.chat-actions').getBoundingClientRect();
+  check('Chat-Menü liegt ganz im Fenster', mr.top >= 0 && mr.left >= 0 && mr.bottom <= innerHeight && mr.right <= innerWidth && page === 'home', JSON.stringify(mr));
+  await click('.popmenu.chat-actions .pm-item');
+  $('.modal.rename input').value = 'Umbenannt'; await click('.modal.rename .primary');
+  check('Umbenennen aus der Liste, ohne den Chat zu öffnen', first().title === 'Umbenannt' && page === 'home' && !!rowOf('Umbenannt'));
+  await click(rowOf('Umbenannt').querySelector('.dots')); await click(document.querySelectorAll('.popmenu.chat-actions .pm-item')[1]);
+  check('Verschieben: Projekte nach Gruppen', $('.modal.move-chat .pm-title')?.textContent === 'Kunden' && document.querySelectorAll('.move-list .pm-item').length === store.projects.length + 1);
+  const mq = $('.modal.move-chat input'); mq.value = 'webs'; mq.oninput();
+  await click('.move-list .pm-item');
+  check('Chat in ein anderes Projekt verschoben', first().projectId === A && !$('.modal.move-chat'));
+  first().title = 'Fertig 0'; first().projectId = null; store.projects = allP; renderList();
   setPage('projects');
   check('Projektseite: Gruppen, Projekte, Wartet-Zahl', vis('#projects-page') && !vis('#sidebar') && $('#projects-list .gh').textContent.includes('Kunden') && $('#projects-list .w-badge').textContent === '1');
   const realP = store.projects, realG = store.projectGroups;
@@ -80,6 +96,31 @@ try {
   await click([...document.querySelectorAll('.iv-bar button')].at(-1));
   check('Bild: „Einpassen“ stellt zurück', pct() === fit0);
   $('#modal-root').replaceChildren(); attachments = []; renderAttachments();
+  // Zurück/Vorwärts mit den Seitentasten der Maus
+  const mouse = async button => { for (const ev of ['mousedown', 'mouseup']) document.body.dispatchEvent(new MouseEvent(ev, { button, bubbles: true, cancelable: true })); await sleep(250); };
+  await sleep(100); setPage('projects'); await sleep(100); await openTab('d5'); await sleep(100);
+  await mouse(3); const n1 = page; await mouse(3); const n2 = page + ':' + activeTabId; await mouse(4); await mouse(4);
+  check('Maustasten Zurück und Vorwärts', n1 === 'projects' && n2 === 'chat:d3' && page === 'chat' && activeTabId === 'd5', [n1, n2, page, activeTabId].join());
+  openSettings(); await mouse(3);
+  check('Zurück schließt zuerst die Einstellungen', !$('#modal-root').children.length && page === 'chat' && activeTabId === 'd5');
+  check('Größe wächst mit dem Fenster', autoZoom(1000, 700) === 1 && autoZoom(1920, 1040) === 1.15 && autoZoom(2560, 1400) > 1.3 && autoZoom(9000, 9000) === 1.6, [autoZoom(1920, 1040), autoZoom(2560, 1400)].join());
+  // Linie mit eigenen Fragen und „Jetzt antworten“
+  const qt = currentTab();
+  for (let i = 0; i < 12; i++) qt.items.push({ kind: 'me', text: `Frage ${i} mit ziemlich vielen Wörtern darin`, time: Date.now() }, { kind: 'ai', text: 'Antwort\n\n'.repeat(12), time: Date.now() });
+  renderMessages(); await sleep(250);
+  const qb = () => [...document.querySelectorAll('#qrail button')];
+  check('Fragen am Rand: gekürzt, letzte markiert', qb().length === 12 && qb()[0].textContent === 'Frage 0 mit ziemlich vielen Wörtern …' && qb()[11].classList.contains('on'), qb()[0]?.textContent);
+  const dist = () => Math.round(qt.items.filter(x => x.kind === 'me')[2].el.getBoundingClientRect().top - $('#messages').getBoundingClientRect().top);
+  qb()[2].click(); await until(() => Math.abs(dist()) < 60 && qb()[2].classList.contains('on'), 4000); // weiches Scrollen abwarten
+  check('Klick auf eine Frage springt dorthin', qb()[2].classList.contains('on') && Math.abs(dist()) < 60, dist() + '/' + qb().findIndex(b => b.classList.contains('on')));
+  qt.running = true; appendItem(qt, { kind: 'me', queued: true, text: 'Zwischenfrage', time: Date.now() });
+  const hint = () => document.querySelectorAll('#messages .queued button').length;
+  const h1 = hint(); ingest(qt, { type: 'assistant', message: { content: [{ type: 'text', text: 'noch beim alten Schritt' }] } }); const h2 = hint();
+  ingest(qt, { type: 'result', subtype: 'error_during_execution', is_error: true, duration_ms: 1 });
+  check('Zwischennachricht: Hinweis bis sie dran ist, danach arbeitet der Chat weiter', h1 === 1 && h2 === 1 && hint() === 0 && qt.running && !document.querySelector('#messages .sys.err'), [h1, h2, hint(), qt.running].join());
+  ingest(qt, { type: 'assistant', message: { content: [{ type: 'text', text: '42' }] } }); ingest(qt, { type: 'result', subtype: 'success', duration_ms: 1 });
+  check('Danach ist der Chat fertig', qt.running === false);
+  qt.items = []; renderMessages(); await openTab('d3');
   openPalette(); $('#palette input').value = 'wartet h'; $('#palette input').dispatchEvent(new Event('input')); await sleep(50);
   check('Suche (Strg+K) findet Chats', $('#palette .pt').textContent === 'Wartet hier');
   $('#palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(50);

@@ -172,6 +172,9 @@
   await until(() => tabs.some(x => x.mirror && x.host === hostId && x.hostTab === open.id), 5000);
   const mirror = tabs.find(x => x.mirror && x.hostTab === open.id);
   check('Offener Chat des Haupt-PCs erscheint auf dem Gerät', !!mirror && mirror.title === 'Offen am Haupt-PC' && mirror.sessionId === U1);
+  renameChat(mirror); $('.modal.rename input').value = 'Eigener Name'; $('.modal.rename .primary').click();
+  syncMirrors(hostId, await api.remote.call(hostId, 'tabs:list', []));
+  check('Umbenannter Chat des Haupt-PCs behält seinen Namen beim Abgleich', mirror.title === 'Eigener Name', mirror.title);
   moveChatToProject(mirror.id, 'p-work');
   check('Gespiegelter Chat behält die Zuordnung zum eigenen Projekt', mirrorProjects[hostId + '|' + open.id] === 'p-work');
   moveChatToProject(mirror.id, 'all');

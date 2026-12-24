@@ -94,7 +94,7 @@ function saveTabs() {
   try {
     localStorage.setItem(LS_TABS, JSON.stringify({
       activeTabId, lastOpened,
-      tabs: tabs.filter(t => !t.mirror && !t.deviceChat).map(t => ({ id: t.id, host: t.host || null, hostProjectId: t.hostProjectId || null, title: t.title, profileId: t.profileId, projectId: t.projectId, cwd: t.cwd, sessionId: t.sessionId, model: t.model, effort: t.effort, permissionMode: t.permissionMode, updated: t.updated, preview: t.preview })),
+      tabs: tabs.filter(t => !t.mirror && !t.deviceChat).map(t => ({ id: t.id, host: t.host || null, hostProjectId: t.hostProjectId || null, title: t.title, named: !!t.named, profileId: t.profileId, projectId: t.projectId, cwd: t.cwd, sessionId: t.sessionId, model: t.model, effort: t.effort, permissionMode: t.permissionMode, updated: t.updated, preview: t.preview })),
     }));
   } catch {}
 }
@@ -185,6 +185,17 @@ const LS_CHAT_ICONS = 'swapline.chatIcons.v1';
 const chatIcons = (() => { try { return JSON.parse(localStorage.getItem(LS_CHAT_ICONS)) || {}; } catch { return {}; } })();
 const chatIconKey = t => (t.mirror ? t.host + '|m|' + t.hostTab : t.id);
 const chatIcon = t => chatIcons[chatIconKey(t)] || null;
+// Selbst vergebene Namen: nach Sitzung (gilt auch im Verlauf und nach erneutem Öffnen) und für Chats eines Haupt-PCs,
+// deren Titel sonst bei jedem Abgleich zurückkäme
+const LS_TITLES = 'swapline.chatTitles.v1';
+const chatTitles = (() => { try { return JSON.parse(localStorage.getItem(LS_TITLES)) || {}; } catch { return {}; } })();
+const sessionTitle = h => (h.sessionId && chatTitles[h.sessionId]) || h.title;
+const mirrorTitle = (host, x) => chatTitles[host + '|m|' + x.id] || sessionTitle(x);
+function rememberTitle(t) {
+  for (const k of [t.sessionId, t.mirror && t.host + '|m|' + t.hostTab]) if (k) { delete chatTitles[k]; chatTitles[k] = t.title; }
+  for (const k of Object.keys(chatTitles).slice(0, -2000)) delete chatTitles[k]; // älteste zuerst
+  try { localStorage.setItem(LS_TITLES, JSON.stringify(chatTitles)); } catch {}
+}
 const chatAvatar = (t, cls = '') => (chatIcon(t) ? avatar({ icon: chatIcon(t) }, cls) : avatar(profileOf(t), cls));
 function saveChatIcons() { try { localStorage.setItem(LS_CHAT_ICONS, JSON.stringify(chatIcons)); } catch { toast(_('Bild konnte nicht gespeichert werden (Speicher voll)')); } }
 function shrinkIcon(src, size = 96) {
@@ -311,10 +322,10 @@ function syncMirrors(host, list) {
     if (dismissedMirrors.has(host + '|' + x.id)) continue;
     const t = tabs.find(y => y.mirror && y.host === host && y.hostTab === x.id);
     if (!t) {
-      tabs.push(makeTab({ host, hostTab: x.id, mirror: true, projectId: mirrorProjects[host + '|' + x.id] || null, hostProjectId: hostPid(x), title: x.title, profileId: x.profileId, cwd: x.cwd, sessionId: x.sessionId,
+      tabs.push(makeTab({ host, hostTab: x.id, mirror: true, projectId: mirrorProjects[host + '|' + x.id] || null, hostProjectId: hostPid(x), title: mirrorTitle(host, x), profileId: x.profileId, cwd: x.cwd, sessionId: x.sessionId,
         model: x.model, effort: x.effort, permissionMode: x.permissionMode, updated: x.updated, preview: x.preview, running: x.running, loaded: !x.sessionId }));
     } else {
-      Object.assign(t, { title: x.title || t.title, preview: x.preview || t.preview, updated: Math.max(t.updated || 0, x.updated || 0), sessionId: t.sessionId || x.sessionId,
+      Object.assign(t, { title: mirrorTitle(host, x) || t.title, preview: x.preview || t.preview, updated: Math.max(t.updated || 0, x.updated || 0), sessionId: t.sessionId || x.sessionId,
         hostProjectId: hostPid(x), model: x.model, effort: x.effort, permissionMode: x.permissionMode });
       if (!t.attached) t.running = x.running;
     }
@@ -662,7 +673,7 @@ function moveChatToProject(chatId, projectId) {
   toast(projectId === 'all' ? _('Chat ist jetzt ohne Projekt') : _('Chat verschoben nach „{name}“', { name: project(projectId).name }));
 }
 
-function openProjectForm(pr = {}) {
+function openProjectForm(pr = {}, done = null) { // done(id): nach dem Speichern
   let color = pr.color || COLORS[(store.projects || []).length % COLORS.length];
   let cwd = pr.cwd || '';
   const name = el('input', { type: 'text', value: pr.name || '', placeholder: _('z. B. Glassbed, Website, Verein') });
@@ -706,6 +717,7 @@ function openProjectForm(pr = {}) {
     const id = pr.id || store.projects.find(p => !before.has(p.id))?.id;
     if (id && pinBox.checked !== isPinned(id)) setPinned(id, pinBox.checked);
     m.close(); renderRail(); renderList();
+    if (id) done?.(id);
   };
   const m = modal('project', pr.id ? _('Projekt bearbeiten') : _('Neues Projekt'),
     el('label', { class: 'field' }, el('span', {}, _('Name')), name),
@@ -732,25 +744,43 @@ function closeMenus() { document.querySelectorAll('.popmenu').forEach(x => x.rem
 document.addEventListener('mousedown', e => { if (!e.target.closest('.popmenu') && !e.target.closest('#btn-account') && !e.target.closest('#btn-menu') && !e.target.closest('#btn-add-project') && !e.target.closest('#ch-settings') && !e.target.closest('#bgbar')) closeMenus();
   if (!e.target.closest('#projects-pop') && !e.target.closest('#btn-projects') && !e.target.closest('.popmenu')) $('#projects-pop').hidden = true; });
 
-// Rechtsklick auf einen Chat: in Projekt verschieben / schließen
+// Menü eines Chats (⋯ in der Liste und im Chat, Rechtsklick): umbenennen, verschieben, schließen …
 function openChatMenu(e, t) {
-  e.preventDefault(); closeMenus();
-  const items = [el('div', { class: 'pm-title' }, _('Verschieben nach'))];
-  items.push(el('button', { class: 'pm-item' + (!t.projectId ? ' sel' : ''), onclick: () => { closeMenus(); moveChatToProject(t.id, 'all'); } },
-    el('span', { class: 'pm-av' }, el('div', { class: 'avatar sm globe' }, icon(GLOBE))), _('Allgemein (ohne Projekt)')));
-  for (const pr of store.projects || []) items.push(el('button', { class: 'pm-item' + (t.projectId === pr.id ? ' sel' : ''), onclick: () => { closeMenus(); moveChatToProject(t.id, pr.id); } },
-    el('span', { class: 'pm-av' }, avatar(pr, 'sm')), pr.name));
-  items.push(el('button', { class: 'pm-item', onclick: () => { closeMenus(); openProjectForm(); } }, el('span', { class: 'pm-ic' }, '+'), _('Neues Projekt …')));
+  e.preventDefault(); e.stopPropagation(); closeMenus();
+  const items = [
+    el('button', { class: 'pm-item', onclick: () => { closeMenus(); renameChat(t); } }, el('span', { class: 'pm-ic' }, '✎'), _('Umbenennen …')),
+    el('button', { class: 'pm-item', onclick: () => { closeMenus(); openMoveChat(t); } }, el('span', { class: 'pm-ic' }, '📁'), _('In Projekt verschieben …')),
+  ];
   items.push(el('div', { class: 'pm-sep' }), el('button', { class: 'pm-item', onclick: () => { closeMenus(); openBeside(t.id); } }, el('span', { class: 'pm-ic' }, '◫'), _('Daneben öffnen')));
-  items.push(el('button', { class: 'pm-item', onclick: async () => { closeMenus(); if (activeTabId !== t.id) await openTab(t.id); renameChat(); } }, el('span', { class: 'pm-ic' }, '✎'), _('Umbenennen …')));
   if (!t.host && t.sessionId && remoteState?.host?.devices.length) items.push(el('button', { class: 'pm-item', onclick: () => { closeMenus(); openShareChat(t); } }, el('span', { class: 'pm-ic' }, '🖥'), _('Für Gerät freigeben …')));
   items.push(el('button', { class: 'pm-item', onclick: () => { closeMenus(); pickChatIcon(t); } }, el('span', { class: 'pm-ic' }, '🖼'), _('Bild für den Chat wählen …')));
   if (chatIcon(t)) items.push(el('button', { class: 'pm-item', onclick: () => { closeMenus(); removeChatIcon(t); } }, el('span', { class: 'pm-ic' }, '⌫'), _('Bild entfernen')));
   items.push(el('button', { class: 'pm-item danger', onclick: () => { closeMenus(); closeTab(t.id); } }, el('span', { class: 'pm-ic' }, '×'), _('Chat schließen')));
-  const menu = el('div', { class: 'popmenu', style: `left:${e.clientX}px; top:${e.clientY}px` }, ...items);
+  const b = e.type === 'click' ? e.currentTarget.getBoundingClientRect() : null; // Knopf ⋯ (auch per Tastatur) oder Mauszeiger
+  const menu = el('div', { class: 'popmenu chat-actions' }, ...items);
   document.body.append(menu);
   const r = menu.getBoundingClientRect();
-  if (r.bottom > window.innerHeight - 8) menu.style.top = Math.max(8, window.innerHeight - r.height - 8) + 'px';
+  menu.style.left = Math.max(8, Math.min(b ? b.right - r.width : e.clientX, window.innerWidth - r.width - 8)) + 'px';
+  menu.style.top = Math.max(8, Math.min(b ? b.bottom + 4 : e.clientY, window.innerHeight - r.height - 8)) + 'px';
+}
+// Chat in ein anderes Projekt legen: Projekte nach Gruppen, mit Suche
+function openMoveChat(t) {
+  const q = el('input', { type: 'search', placeholder: _('Projekt oder Gruppe') }), box = el('div', { class: 'move-list' });
+  const go = id => { m.close(); moveChatToProject(t.id, id); if (page === 'chat') renderTop(); };
+  const row = (id, av, name) => { const on = (t.projectId || 'all') === id; return el('button', { class: 'pm-item' + (on ? ' sel' : ''), 'aria-pressed': String(on), onclick: () => go(id) }, el('span', { class: 'pm-av' }, av), el('span', { class: 'grow' }, name), on ? el('span', { class: 'pm-check' }, '✓') : null); };
+  const draw = () => {
+    const s = q.value.trim().toLowerCase(), hit = (store.projects || []).filter(p => (p.name + ' ' + groupName(p)).toLowerCase().includes(s));
+    const known = new Set((store.projectGroups || []).map(g => g.id)), loose = hit.filter(p => !known.has(p.groupId));
+    fill(box, !s ? row('all', el('div', { class: 'avatar sm globe' }, icon(GLOBE)), _('Allgemein (ohne Projekt)')) : null,
+      (store.projectGroups || []).flatMap(g => { const ps = hit.filter(p => p.groupId === g.id); return ps.length ? [el('div', { class: 'pm-title' }, g.name), ...ps.map(p => row(p.id, avatar(p, 'sm'), p.name))] : []; }),
+      loose.length && loose.length < hit.length ? el('div', { class: 'pm-title' }, _('Ohne Gruppe')) : null, loose.map(p => row(p.id, avatar(p, 'sm'), p.name)),
+      !hit.length ? el('p', { class: 'hint' }, _('Kein Projekt gefunden')) : null);
+  };
+  q.oninput = draw;
+  q.onkeydown = e => { if (e.key === 'Enter' && q.value.trim()) { const b = box.querySelector('.pm-item'); if (b) b.click(); } };
+  const m = modal('move-chat', _('„{name}“ verschieben', { name: t.title || _('Neuer Chat') }), el('label', { class: 'field' }, q), box,
+    el('div', { class: 'row', style: 'margin-top:12px' }, el('button', { class: 'ghost', onclick: () => openProjectForm({}, go) }, _('Neues Projekt …'))));
+  draw(); q.focus();
 }
 
 // Statuszeile eines Kontos – unterscheidet „Claude Code fehlt“ von „nicht angemeldet“
@@ -996,6 +1026,7 @@ function renderChips() {
   const all = tabs.filter(inList), names = { alle: _('Alle'), wartet: _('Wartet'), arbeitet: _('Arbeitet'), neu: _('Neu') };
   fill($('#chips'), Object.keys(CHAT_FILTERS).map(k => el('button', { 'aria-pressed': String(view === 'chats' && chatFilter === k), onclick: () => { view = 'chats'; chatFilter = k; doneMax = DONE_STEP; setSeg(); renderList(); } }, names[k], el('span', { class: 'n' }, String(all.filter(CHAT_FILTERS[k]).length)))));
 }
+const DOTS = '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>';
 function chatItem(t) {
   const p = profileOf(t), pr = project(t.projectId), hp = t.host ? hostStores[t.host]?.projects?.find(x => (t.hostProjectId ? t.hostProjectId === x.id : x.cwd && within(t.cwd, x.cwd))) : null;
   const inAll = activeProjectId() === 'all';
@@ -1004,12 +1035,13 @@ function chatItem(t) {
   return el('div', { class: 'item chat' + (page === 'chat' && t.id === activeTabId ? ' active' : t.id === activeTabId ? ' active last' : shownInPane(t.id) ? ' active-other' : '') + (t.unread ? ' fresh' : ''), role: 'button', tabindex: '0', onclick: () => openTab(t.id),
     onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) openTab(t.id); },
     oncontextmenu: e => openChatMenu(e, t), draggable: 'true', ondragstart: e => e.dataTransfer.setData('text/chat', t.id),
-    title: (t.preview ? t.preview.slice(0, 200) + '\n\n' : '') + _('Konto: {name}', { name: p?.name || '?' }) + (pr ? '\n' + _('Projekt: {name}', { name: pr.name }) : '') + '\n' + _('Rechtsklick oder auf ein Projekt ziehen zum Verschieben') },
+    title: (t.preview ? t.preview.slice(0, 200) + '\n\n' : '') + _('Konto: {name}', { name: p?.name || '?' }) + (pr ? '\n' + _('Projekt: {name}', { name: pr.name }) : '') + '\n' + _('⋯ oder auf ein Projekt ziehen zum Verschieben') },
   tabAvatar(t),
   el('span', { class: 'title' }, t.title || _('Neuer Chat')),
   el('span', { class: 'where' }, where.flatMap((w, i) => (i ? [' · ', w] : [w]))),
   el('span', { class: 'end' }, t.running && !waits(t) ? el('span', { class: 'busy', title: _('arbeitet …') }) : bgRunning(t) ? el('span', { class: 'busy bg', title: _('Hintergrund-Aufgabe läuft …') }) : t.unread ? el('span', { class: 'unread' }, _('Neu')) : null,
     el('span', { class: 'time' }, fmtTime(t.updated))),
+  el('button', { class: 'dots', title: _('Umbenennen, verschieben …'), 'aria-label': _('Umbenennen, verschieben …'), onclick: e => openChatMenu(e, t) }, icon(DOTS)),
   el('button', { class: 'close', title: _('Chat schließen'), onclick: e => { e.stopPropagation(); closeTab(t.id); } }, icon(ICONS.x)));
 }
 // Ordneransicht: eine Karte je Projekt bzw. Gerät
@@ -1077,7 +1109,7 @@ function renderList() {
       nodes = hits.map(h => el('div', { class: 'item search-hit', onclick: () => resumeFromHistory(h), title: h.cwd },
         el('div', { class: 'folder-ic' }, icon(ICONS.clock)),
         el('div', { class: 'meta' },
-          el('div', { class: 'row1' }, el('span', { class: 'title' }, h.title), el('span', { class: 'time' }, fmtTime(h.when || h.mtime))),
+          el('div', { class: 'row1' }, el('span', { class: 'title' }, sessionTitle(h)), el('span', { class: 'time' }, fmtTime(h.when || h.mtime))),
           el('div', { class: 'snippet' }, highlight(h.snippet, q)),
           el('div', { class: 'sub mono' }, (h.hits === 1 ? _('1 Treffer') : _('{n} Treffer', { n: h.hits })) + ' · ' + baseName(h.cwd)))));
       if (!nodes.length) nodes = [el('div', { class: 'list-empty' }, _('Keine Nachricht mit „{q}“ gefunden.', { q }))];
@@ -1090,7 +1122,7 @@ function renderList() {
       (hv ? hostHistory(hv, 'list') : api.history.list(pid)).then(h => { historyCache[pid] = h; if (view === 'history') renderList(); });
       return;
     }
-    const items = historyCache[pid].filter(h => inProject(h) && match(h.title, h.cwd));
+    const items = historyCache[pid].filter(h => inProject(h) && match(sessionTitle(h), h.title, h.cwd));
     let lastGroup = '';
     for (const h of items) {
       const g = groupLabel(h.mtime);
@@ -1098,7 +1130,7 @@ function renderList() {
       nodes.push(el('div', { class: 'item', onclick: () => resumeFromHistory(h), title: h.cwd },
         el('div', { class: 'folder-ic' }, icon(ICONS.clock)),
         el('div', { class: 'meta' },
-          el('div', { class: 'row1' }, el('span', { class: 'title' }, h.title), el('span', { class: 'time' }, fmtTime(h.mtime))),
+          el('div', { class: 'row1' }, el('span', { class: 'title' }, sessionTitle(h)), el('span', { class: 'time' }, fmtTime(h.mtime))),
           el('div', { class: 'sub mono' }, isLive(h) ? el('span', { class: 'live' }, '● ' + _('läuft gerade') + ' · ') : '', baseName(h.cwd)))));
     }
     if (!items.length) nodes = [el('div', { class: 'list-empty' }, q ? _('Keine Treffer.') : _('Für dieses Konto gibt es noch keinen Verlauf.'))];
@@ -1159,7 +1191,7 @@ async function newChat(cwd) {
 async function resumeFromHistory(h) {
   const existing = tabs.find(t => t.sessionId === h.sessionId && (t.host || null) === (h.host || null));
   if (existing) { view = 'chats'; setSeg(); return openTab(existing.id); }
-  const t = makeTab({ title: h.title, cwd: h.cwd, sessionId: h.sessionId, updated: h.mtime, loaded: false, ...(h.host ? { host: h.host, profileId: h.profileId, projectId: null } : {}) });
+  const t = makeTab({ title: sessionTitle(h), named: sessionTitle(h) !== h.title, cwd: h.cwd, sessionId: h.sessionId, updated: h.mtime, loaded: false, ...(h.host ? { host: h.host, profileId: h.profileId, projectId: null } : {}) });
   if (isLive(h)) t.items.push({ kind: 'sys', error: true, text: _('Achtung: Diese Sitzung wird gerade woanders benutzt (z. B. im Terminal).\nBitte dort zuerst beenden, bevor du hier weiterschreibst – sonst arbeiten zwei Claude-Prozesse gleichzeitig an derselben Sitzung.') });
   tabs.push(t);
   view = 'chats'; setSeg();
@@ -1172,6 +1204,7 @@ function closeTab(id) {
   if (t?.running && !t.mirror && !t.deviceChat && !confirm(_('Claude arbeitet noch in diesem Chat. Trotzdem schließen?'))) return;
   if (t?.deviceChat) dismissedDeviceChats.add(id); // Chat des Geräts läuft weiter – hier nur ausblenden
   else tapi(t).session.close(id);
+  if (t?.named) rememberTitle(t); // vor der ersten Nachricht umbenannt: Sitzung war da noch unbekannt
   if (t?.mirror) dismissedMirrors.add(t.host + '|' + t.hostTab);
   tabs = tabs.filter(x => x.id !== id);
   if (activeTabId === id) activeTabId = null;
@@ -1303,6 +1336,7 @@ function renderMessages(keepFromBottom) {
   t.typingEl = el('div', { class: 'typing', hidden: !(t.running && !t.streamItem) }, el('i'), el('i'), el('i'));
   wrap.append(t.typingEl);
   box.replaceChildren(wrap);
+  renderQuestions(t);
   if (keepTop != null) { box.scrollTop = keepTop; return; }
   if (typeof keepFromBottom === 'number') { const set = () => (box.scrollTop = box.scrollHeight - keepFromBottom); set(); requestAnimationFrame(set); return; }
   // nach dem Layout (Schriften, Markdown) noch einmal ganz nach unten
@@ -1319,6 +1353,7 @@ function appendItem(t, it) {
   it.el = renderItem(t, it);
   if (it.el && it.kind === 'tool' && toolView() === 'compact') placeTool(it.el, t.typingEl);
   else if (it.el) { it.el.classList.add('enter'); t.typingEl.before(it.el); }
+  if (it.kind === 'me') renderQuestions(t);
   if (nearBottom || it.kind === 'me' || it.kind === 'perm' || it.kind === 'question') box.scrollTop = box.scrollHeight;
 }
 function refreshItem(t, it) {
@@ -1477,7 +1512,9 @@ function renderItem(t, it) {
       it.files?.length ? el('div', { class: 'bubble-files' }, it.files.map(n => el('span', {}, '📄 ' + n))) : null,
       emojiOn() ? emojify(it.text) : it.text)),
       it.time || canEdit(t, it) ? el('div', { class: 'msg-time' }, it.time ? msgTime(it.time) + (it.from ? ' · ' + _('von {name}', { name: it.from }) : '') : '',
-        canEdit(t, it) ? el('button', { class: 'edit-msg', title: _('Bearbeiten und ab hier neu weitermachen'), onclick: () => startEdit(t, it) }, '✎ ' + _('Bearbeiten')) : null) : null);
+        canEdit(t, it) ? el('button', { class: 'edit-msg', title: _('Bearbeiten und ab hier neu weitermachen'), onclick: () => startEdit(t, it) }, '✎ ' + _('Bearbeiten')) : null) : null,
+      it.queued ? el('div', { class: 'queued' }, el('span', {}, _('Claude liest das nach dem laufenden Schritt.')),
+        el('button', { class: 'ghost small', title: _('Bricht den laufenden Schritt ab, Claude antwortet sofort auf diese Nachricht'), onclick: e => { e.currentTarget.disabled = true; tapi(t).session.interrupt(t.id); } }, _('Jetzt antworten'))) : null);
     case 'ai': {
       const b = el('div', { class: 'bubble md' + (it.streaming ? ' streaming' : ''), html: md(it.streaming ? streamingMarkdown(it.text) : it.text) });
       const embeds = el('div', { class: 'file-embeds' });
@@ -1750,7 +1787,20 @@ function takeBash(t, text, add, time) {
   return rest;
 }
 
+// Nachrichten, die während der Arbeit geschickt wurden, sind angekommen: Hinweis und Knopf weg
+function clearQueued(t) {
+  t.sawResult = false;
+  let n = 0;
+  for (const it of t.items) if (it.queued) { it.queued = false; n++; refreshItem(t, it); }
+  return n;
+}
 function ingest(t, m, fromHistory = false) {
+  if (!fromHistory && !m.parent_tool_use_id) {
+    clearTimeout(t.queueTimer);
+    // Claude Code hängt wartende Nachrichten an das nächste Werkzeug-Ergebnis; danach hat Claude sie gelesen
+    if (m.type === 'user' && t.items.some(it => it.queued) && Array.isArray(m.message?.content) && m.message.content.some(b => b.type === 'tool_result')) t.sawResult = true;
+    else if (m.type === 'assistant' && t.sawResult) clearQueued(t);
+  }
   const add = it => (fromHistory ? t.items.push(it) : appendItem(t, it));
   switch (m.type) {
     // Fernzugriff: Nachricht wurde auf dem anderen PC geschrieben (gleicher Chat, gleicher Claude-Prozess)
@@ -1869,13 +1919,21 @@ function ingest(t, m, fromHistory = false) {
       // Kosten dieser Antwort (Zuwachs, vom Hauptprozess berechnet) – total_cost_usd ist der Stand der ganzen Sitzung
       const c1 = typeof m.swapline_cost_delta === 'number' ? m.swapline_cost_delta : null;
       const cost = c1 != null ? ` · $${c1.toFixed(3)}` : '';
-      if (m.is_error || (m.subtype && m.subtype !== 'success')) {
+      const waiting = !fromHistory && t.items.some(it => it.queued); // bewusst abgebrochen für „Jetzt antworten“: keine Fehlermeldung
+      if (!waiting && (m.is_error || (m.subtype && m.subtype !== 'success'))) {
         add({ kind: 'sys', error: true, text: m.result || errorLabel(m.subtype) });
       }
       add({ kind: 'result', text: `${m.is_error ? '✕' : '✓'} ${secs} s${cost}${t.modelName ? ' · ' + t.modelName : ''}` });
       t.updated = Date.now();
       // Alle offenen Werkzeuge als erledigt markieren
       t.items.forEach(x => { if (x.kind === 'tool' && x.result == null) { x.result = ''; refreshItem(t, x); } });
+      // Wartete noch eine Nachricht (z. B. nach „Jetzt antworten“), beginnt Claude gleich damit: Chat arbeitet weiter
+      if (!fromHistory && clearQueued(t)) {
+        t.running = true;
+        t.queueTimer = setTimeout(() => { t.running = false; setTyping(t); updateComposer(); renderList(); }, 15000); // nur falls doch nichts mehr kommt
+        setTyping(t); updateComposer(); saveTabs(); renderList();
+        break;
+      }
       setTyping(t); updateComposer(); saveTabs(); renderList();
       notifyIfHidden(t, m.is_error ? _('Fehler: {e}', { e: String(m.result || errorLabel(m.subtype)).slice(0, 120) }) : (t.preview || _('Antwort ist fertig')));
       if (t.pendingProfile) moveTabToProfile(t, t.pendingProfile);
@@ -1883,7 +1941,7 @@ function ingest(t, m, fromHistory = false) {
     }
 
     case 'app_error':
-      t.running = false;
+      t.running = false; clearQueued(t);
       add({ kind: 'sys', error: true, text: m.message });
       setTyping(t); updateComposer(); renderList();
       break;
@@ -2368,7 +2426,8 @@ async function sendMessage() {
     t.lastUuid = edit.anchor || null;
     rerenderTab(t);
   }
-  appendItem(t, { kind: 'me', text, time: Date.now(), images: imgs.map(a => `data:${a.media};base64,${a.data}`), files: files.map(f => f.name), anchor: t.lastUuid || null });
+  const queued = !!t.running; // Claude arbeitet noch: liest die Nachricht erst nach dem laufenden Schritt
+  appendItem(t, { kind: 'me', queued, text, time: Date.now(), images: imgs.map(a => `data:${a.media};base64,${a.data}`), files: files.map(f => f.name), anchor: t.lastUuid || null });
   t.running = true; setTyping(t); updateComposer();
   saveTabs(); renderList();
   $('#ch-title').textContent = t.title;
@@ -2839,6 +2898,9 @@ function openSettings() {
     ...sect(_('Aussehen'),
     el('label', { class: 'field' }, el('span', {}, _('Sprache')), langSel),
     el('label', { class: 'field' }, el('span', {}, _('Darstellung')), sel('theme', [['system', _('Wie System')], ['light', _('Hell')], ['dark', _('Dunkel')]])),
+    (() => { const z = el('select', {}, ZOOMS.map(v => el('option', { value: String(v), selected: zoomPref() === v }, v === 'auto' ? _('Automatisch (nach Fenstergröße)') : Math.round(v * 100) + ' %')));
+      z.onchange = () => { uiSet('zoom', z.value === 'auto' ? 'auto' : Number(z.value)); applyZoom(); };
+      return el('label', { class: 'field' }, el('span', {}, _('Größe der Oberfläche'), el('small', { class: 'hint' }, _('Auch mit Strg + Plus, Minus und 0'))), z); })(),
     el('div', { class: 'field' }, el('span', {}, _('Akzentfarbe')), accentRow),
     ...xmasRows()),
     ...sect(_('Neue Chats'),
@@ -3176,6 +3238,8 @@ function bindPane(root) {
   q('messages').addEventListener('scroll', () => withPane(paneByRoot(root), updateBottomBtn), { passive: true });
   // ganz oben angekommen: ältere Nachrichten eines Haupt-PC-Chats nachladen
   q('messages').addEventListener('scroll', () => withPane(paneByRoot(root), () => { const t = currentTab(); if (t?.olderFrom != null && $('#messages').scrollTop < 60) loadOlder(t); }), { passive: true });
+  let qFrame = 0;
+  q('messages').addEventListener('scroll', () => { qFrame ||= requestAnimationFrame(() => { qFrame = 0; const p = paneByRoot(root); if (p) withPane(p, markQuestion); }); }, { passive: true });
   q('btn-bottom').onclick = () => scrollToBottom();
   q('btn-empty-new').onclick = () => newChat();
   q('btn-send').onclick = sendMessage;
@@ -3217,7 +3281,8 @@ function bindPane(root) {
   q('chat-view').addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); focusPane(panes.indexOf(paneByRoot(root))); $('#chat-view').classList.add('dropping'); } });
   q('chat-view').addEventListener('dragleave', e => { if (e.target === q('chat-view') || !e.relatedTarget) q('chat-view').classList.remove('dropping'); });
   q('chat-view').addEventListener('drop', e => { focusPane(panes.indexOf(paneByRoot(root))); q('chat-view').classList.remove('dropping'); if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
-  q('ch-title').ondblclick = renameChat; // Hinweis „Doppelklick zum Umbenennen“ steht als title in index.html
+  q('ch-more').onclick = e => { const t = currentTab(); if (t) openChatMenu(e, t); };
+  q('ch-title').ondblclick = () => renameChat(); // Hinweis „Doppelklick zum Umbenennen“ steht als title in index.html
   q('ch-cwd').onclick = () => { const t = currentTab(); if (t?.cwd) api.openPath(t.cwd); };
   q('ch-settings').onclick = () => ($('#chat-menu') ? closeMenus() : openChatSettingsMenu());
   q('input').addEventListener('keydown', e => {
@@ -3280,23 +3345,23 @@ $('#btn-project-edit').onclick = () => { const pr = project(activeProjectId()); 
 $('#search').oninput = () => { doneMax = DONE_STEP; renderList(); };
 document.querySelectorAll('#seg button').forEach(b => b.onclick = () => { view = b.dataset.view; setSeg(); renderList(); });
 // Anhänge: Knopf, Einfügen (Strg+V mit Bild) und Ziehen ins Fenster
-// Chat umbenennen: Titel oben direkt bearbeiten (Enter speichert, Esc bricht ab). Gilt in Swapline;
-// die Sitzungsdateien von Claude Code bleiben unverändert.
-function renameChat() {
-  const t = currentTab(); if (!t) return;
-  const title = $('#ch-title');
-  if (title.querySelector('input')) return;
-  const input = el('input', { type: 'text', class: 'title-edit', value: t.title || '', maxlength: '80', placeholder: _('Name des Chats') });
-  let done = false;
-  const finish = save => {
-    if (done) return; done = true;
+// Chat umbenennen (eigener Dialog: laufende Antworten zeichnen den Kopf neu und würden ein Feld im Titel wegnehmen).
+// Gilt in Swapline; die Sitzungsdateien von Claude Code bleiben unverändert.
+function renameChat(t = currentTab()) {
+  if (!t) return;
+  const input = el('input', { type: 'text', value: t.title || '', maxlength: '80', placeholder: _('Name des Chats') });
+  const save = () => {
     const v = input.value.replace(/\s+/g, ' ').trim();
-    if (save && v && v !== t.title) { t.title = v; saveTabs(); renderList(); toast(_('Chat umbenannt')); }
-    title.textContent = t.title || _('Neuer Chat');
+    if (!v) return input.focus();
+    m.close();
+    if (v === t.title) return;
+    t.title = v; t.named = true; rememberTitle(t);
+    saveTabs(); renderList();
+    panes.forEach((p, j) => { if (paneTabId(p, j) === t.id) p.root.querySelector('[data-pid="ch-title"]').textContent = v; });
+    toast(_('Chat umbenannt'));
   };
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') { e.stopPropagation(); finish(false); } });
-  input.addEventListener('blur', () => finish(true));
-  title.replaceChildren(input);
+  input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); } };
+  const m = modal('rename', _('Chat umbenennen'), el('label', { class: 'field' }, input), el('div', { class: 'row', style: 'margin-top:16px' }, el('button', { class: 'primary', onclick: save }, _('Speichern'))));
   input.focus(); input.select();
 }
 document.addEventListener('keydown', e => {
@@ -3336,6 +3401,7 @@ document.addEventListener('keydown', e => {
   tabs = (saved.tabs || []).map(t => makeTab({ ...t, loaded: !t.sessionId }));
   activeTabId = tabs.some(t => t.id === saved.activeTabId) ? saved.activeTabId : null;
   lastOpened = saved.lastOpened || {};
+  applyZoom();
   renderRail(); renderList(); renderUsage();
   api.remote.info().then(r => { remoteState = r; renderRail(); for (const h of r.hosts) if (h.state === 'connected') refreshHost(h.id); });
   if (activeTabId) openTab(activeTabId); else { renderChat(); setPage('home'); }

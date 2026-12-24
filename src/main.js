@@ -1003,6 +1003,12 @@ handle('notify:show', (_e, { title, body, tabId, silent } = {}) => {
   n.show();
   return true;
 });
+// Größe der Oberfläche (Einstellung bzw. automatisch nach Fenstergröße)
+handle('ui:zoom', (_e, f) => {
+  if (typeof f !== 'number' || !(f >= 0.8 && f <= 2) || !win || win.isDestroyed()) return false;
+  win.webContents.setZoomFactor(f);
+  return true;
+});
 handle('app:focus', () => {
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
