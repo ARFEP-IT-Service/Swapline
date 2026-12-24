@@ -172,8 +172,8 @@ fun PairScreen(model: AppModel, initial: PairData?, onBack: () -> Unit, onScan: 
                 Text(tr("Nur koppeln, wenn das dein eigener PC ist – dann auf „Koppeln“ tippen und am PC bestätigen.",
                     "Only pair if this is your own PC – then tap “Pair” and confirm on the PC."), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-            Text(tr("Am PC in Swapline: Fernzugriff (Symbol in der Leiste links) → „Fernzugriff erlauben“ → „Gerät koppeln …“. Dort stehen Adresse und Einmal-Code (5 Minuten gültig).",
-                "In Swapline on the PC: Remote access (icon in the left rail) → “Allow remote access” → “Pair device …”. It shows the address and a one-time code (valid for 5 minutes)."),
+            Text(tr("Am PC in Swapline: Menü oben rechts → Fernzugriff → „Fernzugriff erlauben“ → „Gerät koppeln …“. Dort stehen Adresse und Einmal-Code (5 Minuten gültig).",
+                "In Swapline on the PC: menu at the top right → Remote access → “Allow remote access” → “Pair device …”. It shows the address and a one-time code (valid for 5 minutes)."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             if (onScan != null) OutlinedButton(onClick = onScan, Modifier.fillMaxWidth(), enabled = !busy) {
                 Icon(Icons.Outlined.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text(tr("QR-Code scannen", "Scan QR code"))

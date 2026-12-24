@@ -3,6 +3,16 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von der Version der PC-App.
 Tags: `android-v<Version>`.
 
+## [0.17.0] – 2026-12-24
+
+- **Neue Oberfläche** im gleichen Design wie Swapline 0.29.0 am PC: unten eine Leiste mit Chats, Projekte, Verlauf und
+  Mehr, darüber immer Konto, 5-Stunden- und Wochenlimit. Antippen zeigt den Verbrauch aller Konten und wechselt das Konto.
+- Neu: **Chats** mit Suche und Filtern (Alle, Wartet, Arbeitet, Neu), als Liste oder nach Ordnern. Chats, die auf eine
+  Antwort von dir warten, stehen ganz oben.
+- Neu: **Projekte** nach Gruppen, mit den Symbolen und Bildern vom PC.
+- Neu: **Akzentfarbe** (Blau, Grün, Violett, Grau) und **Weihnachtsdeko** (Schnee, Lichter, Schlitten; 1. Dezember bis
+  6. Januar), einzeln abschaltbar unter Mehr → Aussehen.
+
 ## [0.16.0] – 2026-12-23
 
 - Neu: **Limits auf der Startseite** – 5-Stunden- und Wochenlimit des gewählten Kontos mit Balken und Zeit bis zum

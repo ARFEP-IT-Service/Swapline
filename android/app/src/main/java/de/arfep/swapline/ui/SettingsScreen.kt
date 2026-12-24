@@ -43,6 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -60,6 +65,8 @@ private fun openVoiceInputSettings(ctx: Context) = runCatching {
     ctx.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }.recoverCatching { ctx.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
+private fun accentName(k: String) = when (k) { "gruen" -> tr("Grün", "Green"); "violett" -> tr("Violett", "Purple"); "grau" -> tr("Grau", "Gray"); else -> tr("Blau", "Blue") }
+
 @Composable
 fun SettingsScreen(model: AppModel, onBack: () -> Unit, onHosts: () -> Unit) {
     val ctx = LocalContext.current
@@ -76,6 +83,26 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit, onHosts: () -> Unit) {
         @Suppress("UNUSED_EXPRESSION") tick
         val speech = speechStatus(ctx)
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())) {
+            Section(tr("Aussehen", "Appearance"))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Akzentfarbe", "Accent color"), Modifier.weight(1f))
+                for ((k, a) in ACCENTS) {
+                    val on = model.accent == k
+                    androidx.compose.foundation.layout.Box(Modifier.padding(start = 6.dp).size(48.dp).clip(CircleShape).clickable(onClickLabel = accentName(k)) { model.changeAccent(k) }, contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.layout.Box(Modifier.size(28.dp).background(if (Look.dark) a.dark else a.light, CircleShape))
+                        if (on) androidx.compose.foundation.layout.Box(Modifier.size(38.dp).border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape))
+                    }
+                }
+            }
+            if (Xmas.season()) {
+                val main = "alles" !in model.xmasOff
+                SwitchRow(tr("Weihnachtsdeko", "Christmas decorations"), tr("Erscheint jedes Jahr vom 1. Dezember bis 6. Januar", "Appears every year from December 1 to January 6"), main) { model.changeXmas("alles", it) }
+                if (main) {
+                    SwitchRow(tr("Schnee", "Snow"), "❄️", "schnee" !in model.xmasOff) { model.changeXmas("schnee", it) }
+                    SwitchRow(tr("Lichter", "Lights"), "💡", "lichter" !in model.xmasOff) { model.changeXmas("lichter", it) }
+                    SwitchRow(tr("Schlitten", "Sleigh"), "🎅", "schlitten" !in model.xmasOff) { model.changeXmas("schlitten", it) }
+                }
+            }
             Section(tr("Diktieren", "Dictation"))
             SwitchRow(tr("Mikrofon im Eingabefeld", "Microphone in the input field"), tr("Knopf neben „Senden“ im Chat", "Button next to “Send” in the chat"), model.micEnabled, model::changeMic)
             SwitchRow(tr("Nur auf dem Gerät erkennen", "Recognize on device only"),

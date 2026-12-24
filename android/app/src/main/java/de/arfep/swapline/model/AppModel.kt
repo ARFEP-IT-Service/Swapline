@@ -70,6 +70,16 @@ class AppModel(context: Context, private val notifier: Notifier) {
 
     fun changeLive(on: Boolean) { liveEnabled = on; prefs.edit().putBoolean("liveStatus", on).apply(); refreshLive() }
     // Smileys → Emojis beim Tippen und Senden (wie am PC)
+    // Aussehen (nur auf diesem Handy): Akzentfarbe, Chats als Liste oder nach Ordnern, Weihnachtsdeko
+    var accent by mutableStateOf(prefs.getString("accent", null) ?: "blau")
+        private set
+    fun changeAccent(a: String) { accent = a; prefs.edit().putString("accent", a).apply() }
+    var folderView by mutableStateOf(prefs.getBoolean("folderView", false))
+        private set
+    fun changeFolderView(on: Boolean) { folderView = on; prefs.edit().putBoolean("folderView", on).apply() }
+    var xmasOff by mutableStateOf(prefs.getStringSet("xmasOff", emptySet())!!.toSet()) // abgeschaltete Teile: alles, schnee, lichter, schlitten
+        private set
+    fun changeXmas(part: String, on: Boolean) { xmasOff = if (on) xmasOff - part else xmasOff + part; prefs.edit().putStringSet("xmasOff", xmasOff).apply() }
     var emojiEnabled by mutableStateOf(prefs.getBoolean("emoji", true))
         private set
     fun changeEmoji(on: Boolean) { emojiEnabled = on; prefs.edit().putBoolean("emoji", on).apply() }

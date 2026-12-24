@@ -332,8 +332,9 @@ private fun Composer(text: String, onText: (String) -> Unit, attachments: Mutabl
     var attachMenu by remember { mutableStateOf(false) }
     var micError by remember { mutableStateOf<String?>(null) }
     val (dictation, toggleMic) = rememberDictation(onDeviceOnly, onText = { micError = null; onText(it) }, onError = { micError = it })
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.navigationBarsPadding()) {
+    Surface(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column {
             if (offline) Text(tr("Nicht mit dem Haupt-PC verbunden", "Not connected to the host PC"), Modifier.padding(start = 16.dp, top = 6.dp), fontSize = 12.sp, color = Danger)
             micError?.let { Text(it, Modifier.padding(start = 16.dp, top = 6.dp), fontSize = 12.sp, color = Danger) }
             val picker = rememberAttachPicker(remaining = { MAX_ATTACH - attachments.size }, onAdd = { micError = null; attachments.addAll(it) }, onError = { micError = it })
@@ -372,7 +373,7 @@ private fun Composer(text: String, onText: (String) -> Unit, attachments: Mutabl
             val bash = text.startsWith("!")
             if (bash) Text(tr("Befehl am Haupt-PC ausführen – Claude sieht die Ausgabe mit deiner nächsten Nachricht", "Run a command on the host PC – Claude sees the output with your next message"),
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp), fontSize = 12.sp, color = Accent)
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.Bottom) {
                 Box {
                     IconButton(onClick = { attachMenu = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.AttachFile, tr("Bild anhängen", "Attach image"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -384,9 +385,9 @@ private fun Composer(text: String, onText: (String) -> Unit, attachments: Mutabl
                     }
                 }
                 TextField(text, onText, Modifier.weight(1f).then(if (bash) Modifier.border(1.dp, Accent, RoundedCornerShape(22.dp)) else Modifier),
-                    placeholder = { Text(tr("Nachricht an Claude … (/ Befehle, ! am PC ausführen)", "Message Claude … (/ commands, ! run on PC)")) }, maxLines = 6,
+                    placeholder = { Text(tr("Nachricht an Claude …", "Message Claude …"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, maxLines = 6,
                     textStyle = if (bash) androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace) else androidx.compose.material3.LocalTextStyle.current,
-                    shape = RoundedCornerShape(22.dp), colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent))
+                    shape = RoundedCornerShape(22.dp), colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent))
                 if (mic) {
                     Spacer(Modifier.width(4.dp))
                     // Mikrofon: beim Zuhören rot, Ring zeigt die Lautstärke
@@ -398,7 +399,7 @@ private fun Composer(text: String, onText: (String) -> Unit, attachments: Mutabl
                     }
                 }
                 Spacer(Modifier.width(4.dp))
-                FilledIconButton(onClick = { if (dictation.listening) dictation.stop(); onSend() }, enabled = enabled && (text.isNotBlank() || attachments.isNotEmpty()), modifier = Modifier.size(48.dp)) {
+                FilledIconButton(onClick = { if (dictation.listening) dictation.stop(); onSend() }, enabled = enabled && (text.isNotBlank() || attachments.isNotEmpty()), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(48.dp)) {
                     Icon(Icons.AutoMirrored.Filled.Send, tr("Senden", "Send"))
                 }
             }
@@ -414,7 +415,7 @@ private fun ItemView(model: AppModel, chat: Chat, it: Item, onEdit: (Item.Me) ->
     when (it) {
         is Item.Me -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             if (it.from.isNotEmpty()) Text(it.from, fontSize = 11.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp, bottom = 2.dp))
-            Surface(color = Accent, contentColor = Color.White, shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp), modifier = Modifier.widthIn(max = 320.dp)) {
+            Surface(color = cs.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                 SelectionContainer {
                     Text(listOfNotNull(it.text.takeIf { t -> t.isNotBlank() && t != ClaudeText.SEE_IMAGE && t != ClaudeText.SEE_IMAGES }?.let { t -> if (model.emojiEnabled) emojify(t) else t },
                         if (it.images > 0) "📷 " + if (it.images == 1) tr("1 Bild", "1 image") else tr("${it.images} Bilder", "${it.images} images", "${it.images} görsel") else null,
@@ -430,9 +431,7 @@ private fun ItemView(model: AppModel, chat: Chat, it: Item, onEdit: (Item.Me) ->
         is Item.Ai -> {
             val clip = LocalClipboardManager.current
             Column(Modifier.fillMaxWidth()) {
-                Surface(color = cs.surfaceContainerHigh, shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp)) {
-                    SelectionContainer { Markdown(it.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
-                }
+                SelectionContainer { Markdown(it.text, Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) }
                 if (!it.streaming) FileEmbeds(it.text) // Bilder, Videos, Ton, Markdown, PDF aus der Antwort direkt zeigen
                 if (!it.streaming) Row(verticalAlignment = Alignment.CenterVertically) {
                     it.time?.let { t -> Text(timeFmt.format(Date(t)), fontSize = 10.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp)) }
@@ -446,7 +445,7 @@ private fun ItemView(model: AppModel, chat: Chat, it: Item, onEdit: (Item.Me) ->
         is Item.Bash -> BashRow(model, chat, it)
         is Item.Perm -> {
           val risk = remember(it.requestId) { Risks.of(it.toolName, it.input) }
-          Card(done = it.answer != null, color = when (risk.level) { RiskLevel.CRITICAL -> Danger; RiskLevel.MEDIUM -> Warn; else -> Accent }) {
+          Card(done = it.answer != null, color = when (risk.level) { RiskLevel.CRITICAL -> Danger; else -> Warn }) {
             if (it.answer == null && risk.level != RiskLevel.NORMAL) RiskBadge(risk)
             Text(tr("Darf Claude ${it.toolName} ausführen?", "Allow Claude to run ${it.toolName}?", "Claude ${it.toolName} çalıştırabilir mi?"), fontWeight = FontWeight.SemiBold)
             if (it.description.isNotBlank()) Text(it.description, fontSize = 13.sp, color = cs.onSurfaceVariant)

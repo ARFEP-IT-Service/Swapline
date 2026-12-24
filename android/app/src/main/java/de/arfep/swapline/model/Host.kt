@@ -45,7 +45,7 @@ data class HostRecord(
 }
 
 data class Profile(val id: String, val name: String, val color: String, val isDefault: Boolean)
-data class Project(val id: String, val name: String, val color: String, val cwd: String, val groupId: String?)
+data class Project(val id: String, val name: String, val color: String, val cwd: String, val groupId: String?, val icon: String? = null)
 data class Group(val id: String, val name: String, val color: String)
 // projectId: Projekt des Chats am Haupt-PC (auch per Ziehen zugeordnet), sonst null
 data class OpenTab(val id: String, val title: String, val profileId: String, val cwd: String, val sessionId: String?, val model: String, val effort: String, val permissionMode: String, val running: Boolean, val updated: Long, val preview: String, val projectId: String? = null)
@@ -87,6 +87,7 @@ private fun JsonObject.n(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull?
 private fun JsonElement?.objects(): List<JsonObject> = (this as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
 private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
 private fun color(v: String) = if (COLOR.matches(v)) v else "#1581FF"
+private val ICON = Regex("^data:image/(png|jpeg|webp|gif|svg\\+xml);base64,[A-Za-z0-9+/=]")
 private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
 private val PROJECT_ID = Regex("^[A-Za-z0-9_-]{1,80}$")
 
@@ -114,7 +115,7 @@ object Parse {
         return HostStore(
             profiles = o["profiles"].objects().map { Profile(it.s("id", 80), it.s("name", 60).ifBlank { "?" }, color(it.s("color", 7)), it.b("isDefault")) }.filter { it.id.isNotEmpty() },
             activeProfileId = o.str("activeProfileId"),
-            projects = o["projects"].objects().map { Project(it.s("id", 80), it.s("name", 60).ifBlank { "?" }, color(it.s("color", 7)), it.s("cwd"), it.str("groupId")) }.filter { it.id.isNotEmpty() },
+            projects = o["projects"].objects().map { Project(it.s("id", 80), it.s("name", 60).ifBlank { "?" }, color(it.s("color", 7)), it.s("cwd"), it.str("groupId"), it.str("icon")?.takeIf { x -> x.length <= 400_000 && ICON.containsMatchIn(x) }) }.filter { it.id.isNotEmpty() },
             groups = o["projectGroups"].objects().map { Group(it.s("id", 80), it.s("name", 60), color(it.s("color", 7))) },
             model = settings?.s("model", 80).orEmpty(),
             effort = settings?.s("effort", 20).orEmpty(),

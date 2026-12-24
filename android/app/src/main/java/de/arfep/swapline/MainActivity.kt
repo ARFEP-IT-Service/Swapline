@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingChat.value = intent?.getStringExtra(EXTRA_CHAT)
-        setContent { SwaplineTheme { App() } }
+        setContent { SwaplineTheme(model.accent) { App() } }
     }
 
     override fun onNewIntent(intent: Intent) {

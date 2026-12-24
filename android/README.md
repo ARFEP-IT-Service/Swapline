@@ -7,7 +7,8 @@ läuft **kein** Claude Code und es gibt keine Claude-Anmeldung – die App ist e
 ## Funktionen
 
 - **Koppeln per QR-Code** (oder Adresse, Port und Einmal-Code) – am Haupt-PC wird jede Kopplung bestätigt.
-- **Chats des Haupt-PCs:** am PC offene Chats live sehen und beitreten, Verlauf mit Suche, Filter nach Konto und Projekt.
+- **Chats des Haupt-PCs:** am PC offene Chats live sehen und beitreten, mit Suche und Filtern (Wartet, Arbeitet, Neu), als Liste oder nach Ordnern; Projekte nach Gruppen, Verlauf mit Suche.
+- **Verbrauch immer im Blick:** Konto, 5-Stunden- und Wochenlimit in der unteren Leiste; antippen zeigt alle Konten.
 - **Neuer Chat** mit Konto, Ordner, Modell, Aufwand und Berechtigungen („Alles erlauben“ nur, wenn am Haupt-PC für das Gerät freigegeben).
 - **Antworten live** mit Markdown und Code, Werkzeug-Aufrufe kompakt, **Rückfragen, Fragen und Pläne als Karten**, Claude anhalten.
 - **Bilder an Claude:** Büroklammer im Chat – Foto aufnehmen oder aus der Galerie (bis zu 6 je Nachricht, auf dem Handy verkleinert).
@@ -18,7 +19,7 @@ läuft **kein** Claude Code und es gibt keine Claude-Anmeldung – die App ist e
 - **Live-Status:** solange Claude arbeitet, zeigt eine Benachrichtigung den aktuellen Schritt mit Laufzeit (Android 16+: Live Update oben in der Statusleiste).
 - **Benachrichtigung** bei fertiger Antwort oder Rückfrage – mit „Im Hintergrund verbunden bleiben“ auch bei geschlossener App
   (dauerhafte, stille Benachrichtigung; Lebenszeichen erkennen abgerissene Verbindungen, Netzwechsel verbindet sofort neu).
-- **Einstellungen** (Zahnrad): Diktieren, Hintergrund-Verbindung, Akku-Optimierung, Berechtigungen, Haupt-PCs, Updates, Lizenzen.
+- **Einstellungen** (unten „Mehr“): Akzentfarbe, Weihnachtsdeko, Diktieren, Hintergrund-Verbindung, Akku-Optimierung, Berechtigungen, Haupt-PCs, Updates, Lizenzen.
 - **Über Vermittler** (eigener Server, siehe [relay/](../relay/README.md)): von unterwegs ohne Portfreigabe und ohne VPN; Ende-zu-Ende verschlüsselt.
 - **Mehrere Adressen je Haupt-PC** (Heimnetz, Tailscale, öffentliche Adresse) – die App probiert sie der Reihe nach und übernimmt neue Adressen vom Haupt-PC.
 - **Update-Hinweis**, wenn in den Releases eine neuere Version liegt (Download über den Browser, Android fragt vor der Installation).
@@ -78,4 +79,4 @@ Rauchtest im Emulator.
 ## Versionen
 
 Eigene Versionsnummer (`versionName` in `app/build.gradle.kts`), Tags `android-v<Version>`; siehe [CHANGELOG.md](CHANGELOG.md).
-Lizenz: MIT wie Swapline; Lizenzen der Bibliotheken in der App unter *Haupt-PCs → Open-Source-Lizenzen*.
+Lizenz: MIT wie Swapline; Lizenzen der Bibliotheken in der App unter *Mehr → Open-Source-Lizenzen*.

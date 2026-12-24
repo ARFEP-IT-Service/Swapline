@@ -123,6 +123,8 @@ class Chat(
     var loadedTurns = HISTORY_TURNS
     // Hintergrund-Aufgaben dieses Chats (Leiste über dem Eingabefeld)
     val tasks = androidx.compose.runtime.mutableStateMapOf<String, BgTask>()
+    // wartet auf eine Antwort (Erlaubnis, Frage oder Plan)
+    val waiting get() = running && items.any { (it is Item.Perm || it is Item.Question || it is Item.Plan) && answerOf(it) == null }
     val tasksRunning get() = tasks.values.any { it.running }
 
     // Live-Status: aktueller Schritt und seit wann Claude an dieser Antwort arbeitet
