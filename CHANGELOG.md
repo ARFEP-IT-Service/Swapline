@@ -7,6 +7,13 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.32.1] – 2026-12-24
+
+- Behoben: Ruckeln in langen Chats beim Senden, bei neuen Antworten und Werkzeug-Ergebnissen, beim Vergrößern des Fensters, beim
+  Ziehen am Rand eines Artefakts und beim Klick auf den Schneemann. Der Browser berechnete dabei jedes Mal den ganzen Chat neu.
+- Behoben: Schneeflocken laufen nicht mehr über den Text, sondern fallen an den Seiten.
+- Schnee und Schneewehen bleiben beim Ändern der Fenstergröße erhalten.
+
 ## [0.32.0] – 2026-12-24
 
 - Neu: **Artefakte** – Seiten (HTML), Grafiken (SVG), Diagramme (Mermaid) und Dokumente (Markdown), die Claude schreibt, öffnen

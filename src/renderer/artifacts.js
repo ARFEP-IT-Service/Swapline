@@ -101,12 +101,12 @@ function syncArtifact() {
   const id = ids.find(x => artOpen.has(x)), t = id && tabs.find(x => x.id === id), s = t && artOpen.get(id);
   const a = s && (s.snippet || artifactsOf(t).find(x => x.key === s.key));
   let box = $('#artifact');
-  if (!a) { artShown = null; artMax = false; box?.remove(); chat.classList.remove('art', 'art-left'); return; }
+  if (!a) { artShown = null; artMax = false; box?.remove(); chat.classList.remove('art', 'art-left'); document.body.classList.remove('art-max'); syncSide(); return; }
   if (!box) box = el('aside', { id: 'artifact', 'aria-label': _('Artefakt') });
   if (box !== chat.lastElementChild) { chat.append(box); artShown = null; }
-  chat.classList.add('art');
+  chat.classList.add('art'); syncSide();
   chat.classList.toggle('art-left', panes.length > 1 && paneTabId(panes[1], 1) === id); // geteilt: über der anderen Hälfte
-  box.classList.toggle('max', artMax);
+  box.classList.toggle('max', artMax); document.body.classList.toggle('art-max', artMax);
   box.style.setProperty('--art-w', Math.min(.75, Math.max(.25, uiGet('artWidth', .5))) * 100 + '%');
   const v = Math.min(s.v ?? a.versions.length - 1, a.versions.length - 1), cur = a.versions[v];
   const same = artShown && artShown.t === t && artShown.text === cur.text && artShown.key === a.key && artShown.code === s.code && artShown.net === s.net;
@@ -140,9 +140,12 @@ function artList(e, t, cur) {
 // Breite ziehen
 function artGrip(chat, box) {
   const g = el('div', { class: 'art-grip', title: _('Breite ändern') });
-  g.onpointerdown = e => { e.preventDefault(); g.setPointerCapture(e.pointerId); box.classList.add('drag'); };
-  g.onpointermove = e => { if (!g.hasPointerCapture(e.pointerId)) return; const c = chat.getBoundingClientRect(); uiSet('artWidth', Math.min(.75, Math.max(.25, (c.right - e.clientX) / c.width))); box.style.setProperty('--art-w', uiGet('artWidth', .5) * 100 + '%'); };
-  g.onpointerup = () => box.classList.remove('drag'); g.onpointercancel = g.onpointerup;
+  let c = null, x = 0, raf = 0; // Maße nur zu Beginn lesen, höchstens einmal je Bild anwenden, erst am Ende speichern
+  const width = () => Math.min(.75, Math.max(.25, (c.right - x) / c.width));
+  const apply = () => { raf = 0; if (!c) return; markSizing(); box.style.setProperty('--art-w', width() * 100 + '%'); };
+  g.onpointerdown = e => { e.preventDefault(); g.setPointerCapture(e.pointerId); c = chat.getBoundingClientRect(); x = null; box.classList.add('drag'); };
+  g.onpointermove = e => { if (!c) return; x = e.clientX; if (!raf) raf = requestAnimationFrame(apply); };
+  g.onpointerup = () => { if (c && x !== null) { apply(); uiSet('artWidth', width()); } c = null; box.classList.remove('drag'); }; g.onpointercancel = g.onpointerup;
   return g;
 }
 function artBody(t, s, a, text) {

@@ -108,6 +108,14 @@ openSplit(t2.id); await tick(200);
 const ar = $('#artifact').getBoundingClientRect(), pr = panes[0].root.getBoundingClientRect();
 check('Zwei Chats: Fenster liegt über der anderen Hälfte', ar.left >= pr.right - 12 && document.documentElement.scrollWidth <= innerWidth, JSON.stringify([ar.left, pr.right]));
 closePane(1); await tick();
+if ($('.art-grip')) { // Rand ziehen: höchstens einmal je Bild, gespeichert wird erst beim Loslassen
+  const g = $('.art-grip'), c = $('#chat').getBoundingClientRect(), w0 = uiGet('artWidth', .5), pe = (t, x) => g.dispatchEvent(new PointerEvent(t, { clientX: x, pointerId: 1, bubbles: true }));
+  g.setPointerCapture = () => {}; pe('pointerdown', c.left + c.width / 2); pe('pointermove', c.left + c.width * .4); await sleep(80);
+  const live = $('#artifact').style.getPropertyValue('--art-w'), during = uiGet('artWidth', .5) === w0 && document.body.classList.contains('sizing');
+  pe('pointerup', 0); await sleep(300);
+  check('Artefakt breiter ziehen: folgt sofort, gespeichert erst beim Loslassen', Math.abs(parseFloat(live) - 60) < .5 && during && Math.abs(uiGet('artWidth', .5) - .6) < .005 && !document.body.classList.contains('sizing'), live + ' ' + uiGet('artWidth'));
+  uiSet('artWidth', w0);
+}
 store = await api.setSettings({ artifacts: false }); const off = store.settings.artifacts; store = await api.setSettings({ artifacts: 'ja' }); const bad = store.settings.artifacts; store = await api.setSettings({ artifacts: true });
 check('Einstellung an/aus, Unsinn abgelehnt', off === false && bad === false && store.settings.artifacts === true);
 window.removeEventListener('message', onMsg);

@@ -57,6 +57,23 @@ function stepZoom(d) { // 0 = zurück auf automatisch
   uiSet('zoom', d ? next : 'auto'); applyZoom();
   toast(d ? _('Größe: {n} %', { n: Math.round(next * 100) }) : _('Größe: automatisch'));
 }
+// Größe ändert sich gerade (Fenster oder Artefakt wird gezogen): teure Arbeit erst danach
+let sizeTimer = null, sizeKeep = [];
+const sizing = () => document.body.classList.contains('sizing');
+function markSizing() {
+  if (!sizing()) {
+    sizeKeep = [...document.querySelectorAll('[data-pid="messages"]')].filter(b => b.scrollHeight - b.scrollTop - b.clientHeight < 60); // stand am Ende: dort bleiben
+    document.body.classList.add('sizing');
+  }
+  clearTimeout(sizeTimer);
+  sizeTimer = setTimeout(() => {
+    document.body.classList.remove('sizing');
+    for (const b of sizeKeep) b.scrollTop = b.scrollHeight;
+    drawWire();
+  }, 180);
+}
+window.addEventListener('resize', markSizing);
+function syncSide() { const c = $('#chat').classList; document.body.classList.toggle('side', c.contains('split') || c.contains('art')); }
 let zoomTimer = null;
 window.addEventListener('resize', () => { clearTimeout(zoomTimer); zoomTimer = setTimeout(applyZoom, 200); });
 

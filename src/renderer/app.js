@@ -143,7 +143,7 @@ const paneOf = t => panes.find((p, j) => paneTabId(p, j) === t.id);
 const shownInPane = id => panes.some((p, j) => paneTabId(p, j) === id);
 function rerenderTab(t) { const p = paneOf(t); if (p) withPane(p, renderChat); }
 function renderPaneButtons() {
-  $('#chat').classList.toggle('split', panes.length > 1);
+  $('#chat').classList.toggle('split', panes.length > 1); syncSide();
   panes.forEach((p, j) => {
     const b = p.root.querySelector('.pane-btn');
     const close = panes.length > 1;
@@ -2271,6 +2271,10 @@ async function installUpdate() {
   if (tabs.some(t => t.running || bgRunning(t)) && !confirm(_('Claude arbeitet noch. Trotzdem neu starten und das Update installieren?'))) return;
   if (!(await api.update.install())) toast(_('Update ist nicht mehr verfügbar'));
 }
+{ // Klassen am body für das Aussehen (siehe styles.css)
+  const mark = new MutationObserver(() => { const c = document.body.classList; c.toggle('has-update', !!$('#update-banner')); c.toggle('modal-full', !!$('#modal-root > .modal-bg.full')); });
+  mark.observe(document.body, { childList: true }); mark.observe($('#modal-root'), { childList: true });
+}
 api.update.onStatus(showUpdate);
 api.update.state().then(showUpdate);
 
@@ -2924,7 +2928,8 @@ function openSettings() {
     el('button', { class: 'ghost', onclick: async () => { const r = await api.pickClaude(); store = r; if (r.rejected) toast(r.rejected); drawPath(); } }, _('Wählen …')),
     store.settings.claudePath ? el('button', { class: 'ghost', onclick: async () => { store = await api.setSettings({ claudePath: '' }); drawPath(); } }, _('Automatisch')) : null);
   drawPath();
-  const sect = (title, ...rows) => [el('h3', {}, title), el('div', { class: 'box' }, rows)];
+  // Trennlinie als Klasse: „.box > * + *“ ließ den Browser bei jeder neuen Nachricht den ganzen Chat neu berechnen
+  const sect = (title, ...rows) => { const b = el('div', { class: 'box' }, rows); [...b.children].slice(1).forEach(x => x.classList.add('sep')); return [el('h3', {}, title), b]; };
   const accents = { blau: _('Blau'), gruen: _('Grün'), violett: _('Violett'), grau: _('Grau') };
   const accentRow = el('div', { class: 'accs' }, ACCENTS.map(k => el('button', { style: `background:var(--a-${k})`, title: accents[k], 'aria-label': accents[k], 'aria-pressed': String(accent() === k), onclick: e => { uiSet('accent', k); applyAccent(); accentRow.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } })));
   modal('settings', _('Einstellungen'),
