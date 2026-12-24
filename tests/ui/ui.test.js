@@ -443,6 +443,26 @@
   check('Verlauf öffnet den Chat aus dem angezeigten Konto', mine !== foreign && mine?.profileId === acc && mine.sessionId === SID && store.activeProfileId === acc);
   await resumeFromHistory({ sessionId: SID, title: 'Aktuell', cwd: '', mtime: 1 });
   check('Verlauf: offener Chat desselben Kontos wird nicht doppelt geöffnet', currentTab() === mine && tabs.filter(x => x.sessionId === SID).length === 2);
+  // Rückfragen in der App statt Windows-Fenster
+  const pressA = (k, o) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));
+  const askIt = async f => { const p = ask('Kopf?\n\nErklärung', 'Mach es'); await sleep(20); const open = !!$('#ask'); await f(); return [open, await p, !$('#ask')].join(); };
+  check('Rückfrage: Bestätigen, Abbrechen, Klick daneben', (await askIt(() => $('#ask .primary').click())) === 'true,true,true' && (await askIt(() => $('#ask .ghost').click())) === 'true,false,true'
+    && (await askIt(() => $('#ask').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))) === 'true,false,true');
+  openSettings(); await sleep(50);
+  const nTabs = tabs.length, escOk = await askIt(async () => { check('Rückfrage: Fokus auf „Abbrechen“, Tab wechselt zum anderen Knopf', document.activeElement.textContent === 'Abbrechen' && (pressA('Tab'), document.activeElement.textContent === 'Mach es')); pressA('n', { ctrlKey: true }); pressA('Escape'); });
+  check('Rückfrage: Esc bricht nur sie ab, Tastenkürzel dahinter ruhen', escOk === 'true,false,true' && !!$('.modal.settings') && tabs.length === nTabs, escOk);
+  $('#modal-root').replaceChildren();
+  let order = ''; const q1 = ask('A', 'ok').then(v => (order += 'A' + v)), q2 = ask('B', 'ok').then(v => (order += 'B' + v)); await sleep(20);
+  const one = document.querySelectorAll('#ask').length === 1 && $('#ask b').textContent === 'A'; $('#ask .primary').click(); await sleep(20); $('#ask .ghost').click(); await Promise.all([q1, q2]);
+  check('Rückfragen kommen nacheinander', one && order === 'AtrueBfalse', order);
+  mine.running = true; closeTab(mine.id); await sleep(20); const still = tabs.includes(mine) && !!$('#ask'); $('#ask .ghost').click(); await sleep(20);
+  check('Arbeitenden Chat schließen fragt in der App', still && tabs.includes(mine)); mine.running = false;
+  store = { ...store, profiles: [...store.profiles, { id: 'zwei', name: 'Zwei', color: '#22C55E' }] };
+  const mv = moveTabToProfile(mine, 'zwei'); await sleep(20); const mvText = $('#ask')?.textContent || ''; $('#ask .ghost').click();
+  check('Konto wechseln fragt in der App, Abbrechen lässt alles wie es war', (await mv) === false && mvText.includes('Chat in Konto „Zwei“ übertragen?') && mvText.includes('Firmen- und Privatkonten') && mine.profileId === acc && mine.sessionId === SID, mvText);
+  store = { ...store, profiles: store.profiles.filter(p => p.id !== 'zwei') };
+  const asked = askClose(2); await sleep(20); const cl = $('#ask')?.textContent || ''; askClose(2); await sleep(20); const single = document.querySelectorAll('#ask').length === 1; $('#ask .ghost').click(); await asked; await sleep(20);
+  check('Swapline schließen fragt in der App, nur einmal', cl.includes('in 2 Chats') && single && !$('#ask'), cl);
   // Chat schließen und „Rückgängig“
   tabs.splice(tabs.indexOf(mine), 1); tabs.splice(1, 0, mine); mine.items = [{ kind: 'me', text: 'Bleibt da', time: Date.now() }]; renderChat();
   closeTab(mine.id);

@@ -963,21 +963,12 @@ handle('session:bash', (_e, { tab: rawTab, command } = {}) => {
 // Gerät-Chats gehören dem Gerät: am PC weder neu starten noch beenden (Schließen blendet sie dort nur aus)
 handle('session:restart', (_e, tabId) => { if (!_e?.remote && remoteTabs.has(tabId)) return false; stopSession(tabId); return true; });
 handle('session:close', (_e, tabId) => { if (!_e?.remote && remoteTabs.has(tabId)) return false; stopSession(tabId); return true; });
-// Übertragung eines Chats in ein anderes Konto – nur nach ausdrücklicher Bestätigung im Hauptprozess
+// Übertragung eines Chats in ein anderes Konto – gefragt hat vorher die Oberfläche (ask in app.js)
 handle('session:moveProfile', async (_e, { tabId, sessionId, cwd, fromProfileId, toProfileId } = {}) => {
   const from = profileById(fromProfileId), to = profileById(toProfileId);
   if (!from || !to) return { ok: false, error: tr('Konto unbekannt', 'Unknown account') };
   if (typeof sessionId !== 'string' || !UUID_RE.test(sessionId)) { logError('session:moveProfile abgelehnt: ungültige Session-ID'); return { ok: false, error: tr('ungültige Session-ID', 'invalid session ID') }; }
   if (from.configDir === to.configDir) return { ok: true };
-  const ok = dialog.showMessageBoxSync(win, {
-    type: 'warning', buttons: [tr('Abbrechen', 'Cancel'), tr('Übertragen', 'Transfer')], defaultId: 0, cancelId: 0, noLink: true,
-    title: tr('Chat in anderes Konto übertragen', 'Transfer chat to another account'),
-    message: tr(`Chat in Konto „${to.name}“ übertragen?`, `Transfer chat to account “${to.name}”?`, `Sohbet “${to.name}” hesabına aktarılsın mı?`),
-    detail: tr(`Der gesamte Verlauf inkl. Dateiinhalten und Befehlsausgaben wird in Konto „${to.name}“ kopiert. Im bisherigen Konto bleibt eine Sicherung, die nicht mehr im Verlauf erscheint. Nicht zwischen Firmen- und Privatkonten übertragen.`,
-      `The entire history, including file contents and command output, will be copied to account “${to.name}”. The current account keeps a backup that no longer appears in the history. Do not transfer between work and personal accounts.`,
-      `Dosya içerikleri ve komut çıktıları dahil tüm geçmiş “${to.name}” hesabına kopyalanır. Mevcut hesapta, geçmişte artık görünmeyen bir yedek kalır. İş ve kişisel hesaplar arasında aktarmayın.`),
-  });
-  if (ok !== 1) return { ok: false, cancelled: true };
   const proc = sessions.get(tabId)?.proc; // Claude zuerst beenden, sonst schreibt es noch in die alte Datei
   if (proc) { stopSession(tabId); for (let i = 0; i < 40 && proc.exitCode === null && proc.signalCode === null; i++) await new Promise(r => setTimeout(r, 100)); }
   try { return copySessionToProfile(sessionId, cwd, from, to); } catch (e) { logError('Übertragung: ' + e.message); return { ok: false, error: e.message }; }

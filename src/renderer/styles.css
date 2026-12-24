@@ -280,6 +280,8 @@ small { color: var(--muted); } small.warn { color: var(--warn); } small.new { co
 #modal-root:empty { display: none; }
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: grid; place-items: center; z-index: 50; animation: fade .15s; }
 .modal { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); width: min(620px, 92vw); max-height: 86vh; overflow: auto; padding: 20px 22px; }
+#ask { z-index: 98; } #ask .modal { width: min(440px, 92vw); padding: 22px; } #ask b { display: block; font: 600 16.5px/1.35 var(--font-display); overflow-wrap: anywhere; } #ask p { margin: 10px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.ask-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; } #ask .ask-btns button { min-height: 36px; padding: 0 16px; } #ask .primary.danger { background: var(--danger); color: var(--bg); } #ask button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .modal h2 { font: 600 19px var(--font-display); margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
 .modal h2 .x { margin-left: auto; border: none; background: none; color: var(--muted); font-size: 20px; }
 .modal .row { display: flex; gap: 10px; align-items: center; margin: 10px 0; }

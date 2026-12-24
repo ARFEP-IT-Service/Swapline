@@ -7,6 +7,12 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.33.0] – 2026-12-25
+
+- Neu: **Rückfragen erscheinen in Swapline** statt als Windows-Fenster: Chat in ein anderes Konto übertragen, schließen während
+  Claude arbeitet, löschen, entfernen, abmelden, neu starten. Esc oder ein Klick daneben bricht ab.
+- „Alles erlauben“ und Plugins fragen zur Sicherheit weiterhin mit einem Windows-Fenster.
+
 ## [0.32.1] – 2026-12-24
 
 - Behoben: Ruckeln in langen Chats beim Senden, bei neuen Antworten und Werkzeug-Ergebnissen, beim Vergrößern des Fensters, beim

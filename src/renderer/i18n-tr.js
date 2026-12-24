@@ -893,6 +893,11 @@ const TR = {
   'Rückgängig': 'Geri al',
   'Übertragung fehlgeschlagen – der Chat bleibt im bisherigen Konto': 'Aktarım başarısız – sohbet mevcut hesapta kalıyor',
   'Im Konto „{name}“ liegt schon ein anderer Stand dieses Chats. Nichts wurde überschrieben, der Chat bleibt im bisherigen Konto.': '“{name}” hesabında bu sohbetin farklı bir hâli zaten var. Hiçbir şeyin üzerine yazılmadı, sohbet mevcut hesapta kalıyor.',
+  'Chat in Konto „{name}“ übertragen?': 'Sohbet “{name}” hesabına aktarılsın mı?',
+  'Der gesamte Verlauf inkl. Dateiinhalten und Befehlsausgaben wird in Konto „{name}“ kopiert. Im bisherigen Konto bleibt eine Sicherung, die nicht mehr im Verlauf erscheint.': 'Dosya içerikleri ve komut çıktıları dahil tüm geçmiş “{name}” hesabına kopyalanır. Mevcut hesapta, geçmişte artık görünmeyen bir yedek kalır.',
+  'Nicht zwischen Firmen- und Privatkonten übertragen.': 'İş ve kişisel hesaplar arasında aktarmayın.',
+  'Löschen': 'Sil',
+  'Claude arbeitet noch in {n} Chats (Antwort oder Hintergrund-Aufgabe).': 'Claude hâlâ {n} sohbette çalışıyor (yanıt veya arka plan görevi).',
   'Hütte': 'Kulübe',
   'Licht an oder aus': 'Işığı aç veya kapat',
 };

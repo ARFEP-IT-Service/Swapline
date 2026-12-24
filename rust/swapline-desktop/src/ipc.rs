@@ -228,6 +228,9 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
         // Größe der Oberfläche (Einstellung bzw. automatisch nach Fenstergröße)
         "ui:zoom" => json!(local && a0.as_f64().filter(|f| (0.8..=2.0).contains(f)).is_some_and(|f| crate::app::set_zoom(f))),
         "app:focus" => { crate::app::focus_main(); Value::Null }
+        // Rückfrage beim Schließen (siehe main.rs): Oberfläche zeigt sie / Benutzer hat bestätigt
+        "app:closeSeen" => { if local { crate::app::CLOSE_SEEN.store(true, std::sync::atomic::Ordering::SeqCst); } Value::Null }
+        "app:closeNow" => { if !local { return Ok(json!(false)); } crate::sessions::stop_all(); json!(crate::app::main_window().is_some_and(|w| w.destroy().is_ok())) }
         "app:attention" => crate::files::attention(),
         "dictation:start" => crate::files::dictation(),
         // ---------- Chats ----------

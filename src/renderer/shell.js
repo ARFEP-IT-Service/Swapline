@@ -92,7 +92,7 @@ function noteNav() { // Zwischenstände (Projekt wechselt, dann die Seite) erst 
   }, 60);
 }
 async function goNav(d) {
-  if (nav.busy) return;
+  if (nav.busy || $('#ask')) return;
   closeMenus();
   if ($('#modal-root').children.length) { if (d < 0) $('#modal-root').replaceChildren(); return; } // erst Dialog oder Einstellungen schließen
   const ok = s => (s.page === 'chat' ? tabs.some(t => t.id === s.tab) : s.page !== 'home' || s.pid === 'all' || !!project(s.pid) || String(s.pid).startsWith('host:'));

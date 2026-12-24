@@ -442,19 +442,12 @@ fn transfer_file(src: &Path, dst: &Path) -> std::io::Result<Value> {
     if let Err(e) = std::fs::rename(src, &parked) { log(&format!("Übertragung: alte Datei bleibt liegen: {e}")); } // gesperrt: Übertragung gilt trotzdem
     Ok(json!({ "ok": true, "newer": !older }))
 }
+// Gefragt hat vorher die Oberfläche (ask in app.js); hier zählt nur, dass nichts verloren geht
 pub async fn move_profile(a: &Value) -> Value {
     let (from, to) = (crate::store::profile(&a["fromProfileId"]), crate::store::profile(&a["toProfileId"]));
     let (Some(from), Some(to)) = (from, to) else { return json!({ "ok": false, "error": tr("Konto unbekannt", "Unknown account") }) };
     if !crate::folders::is_uuid(&a["sessionId"]) { log("session:moveProfile abgelehnt: ungültige Session-ID"); return json!({ "ok": false, "error": tr("ungültige Session-ID", "invalid session ID") }); }
     if from["configDir"] == to["configDir"] { return json!({ "ok": true }); }
-    let n = to["name"].as_str().unwrap_or("").to_string();
-    let ok = tokio::task::spawn_blocking(move || crate::app::confirm(true, &tr("Chat in anderes Konto übertragen", "Transfer chat to another account"),
-        &tr3(&format!("Chat in Konto „{n}“ übertragen?"), &format!("Transfer chat to account “{n}”?"), &format!("Sohbet “{n}” hesabına aktarılsın mı?")),
-        &tr3(&format!("Der gesamte Verlauf inkl. Dateiinhalten und Befehlsausgaben wird in Konto „{n}“ kopiert. Im bisherigen Konto bleibt eine Sicherung, die nicht mehr im Verlauf erscheint. Nicht zwischen Firmen- und Privatkonten übertragen."),
-            &format!("The entire history, including file contents and command output, will be copied to account “{n}”. The current account keeps a backup that no longer appears in the history. Do not transfer between work and personal accounts."),
-            &format!("Dosya içerikleri ve komut çıktıları dahil tüm geçmiş “{n}” hesabına kopyalanır. Mevcut hesapta, geçmişte artık görünmeyen bir yedek kalır. İş ve kişisel hesaplar arasında aktarmayın.")),
-        &tr("Abbrechen", "Cancel"), &tr("Übertragen", "Transfer"))).await.unwrap_or(false);
-    if !ok { return json!({ "ok": false, "cancelled": true }); }
     // Claude zuerst beenden, sonst schreibt es noch in die alte Datei
     let tab_id = a["tabId"].as_str().unwrap_or("").to_string();
     let exited = app().st.lock().unwrap().sessions.get(&tab_id).map(|s| s.exited.clone());

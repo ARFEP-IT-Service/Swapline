@@ -120,7 +120,13 @@ fn main() {
                     if busy == 0 { sessions::stop_all(); return; }
                     api.prevent_close();
                     let w3 = w2.clone();
+                    app::CLOSE_SEEN.store(false, std::sync::atomic::Ordering::SeqCst);
+                    app::focus_main();
+                    app::emit("app:askClose", json!({ "busy": busy }));
                     std::thread::spawn(move || {
+                        // Die Oberfläche fragt selbst; antwortet sie nicht (hängt), fragt Windows – schließen geht immer
+                        std::thread::sleep(std::time::Duration::from_millis(1500));
+                        if app::CLOSE_SEEN.load(std::sync::atomic::Ordering::SeqCst) { return; }
                         let msg = if busy == 1 { app::tr("Claude arbeitet noch in 1 Chat (Antwort oder Hintergrund-Aufgabe).", "Claude is still working in 1 chat (reply or background task).") }
                             else { app::tr3(&format!("Claude arbeitet noch in {busy} Chats (Antwort oder Hintergrund-Aufgabe)."), &format!("Claude is still working in {busy} chats (reply or background task)."), &format!("Claude hâlâ {busy} sohbette çalışıyor (yanıt veya arka plan görevi).")) };
                         let ok = app::confirm(false, &app::tr("Swapline schließen", "Close Swapline"), &msg,

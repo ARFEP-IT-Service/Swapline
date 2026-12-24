@@ -244,6 +244,42 @@ function toast(msg, action = null, ms = 2600) { // action: { label, run } – Kn
   if (action) t.append(el('button', { onclick: () => { hide(); action.run(); } }, action.label));
   clearTimeout(toast._t); toast._t = setTimeout(hide, ms);
 }
+// Rückfrage in der App: erster Absatz fett, der Rest als Erklärung. true = bestätigt; Esc, Klick daneben und „Abbrechen“ = nein.
+// Der Fokus steht auf „Abbrechen“, damit Enter beim Tippen nichts bestätigt. Mehrere Fragen kommen nacheinander.
+// „Alles erlauben“ und Plugins fragt weiterhin der Hauptprozess mit einem Windows-Fenster – das kann kein Inhalt der App bestätigen.
+let askLast = Promise.resolve();
+function ask(text, ok, danger = true) {
+  const [head, ...rest] = String(text).split('\n\n');
+  const run = () => new Promise(resolve => {
+    const before = document.activeElement;
+    const done = v => { document.removeEventListener('keydown', keys, true); bg.remove(); before?.focus?.(); resolve(v); };
+    const no = el('button', { class: 'ghost', onclick: () => done(false) }, _('Abbrechen')), yes = el('button', { class: 'primary' + (danger ? ' danger' : ''), onclick: () => done(true) }, ok);
+    const bg = el('div', { id: 'ask', class: 'modal-bg', onmousedown: e => { if (e.target === bg) done(false); } },
+      el('div', { class: 'modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'ask-t', 'aria-describedby': 'ask-d' },
+        el('b', { id: 'ask-t' }, head), el('div', { id: 'ask-d' }, rest.map(x => el('p', {}, x))), el('div', { class: 'ask-btns' }, no, yes)));
+    const keys = e => { // Tasten gehören der Frage, nicht der App dahinter
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); (document.activeElement === no ? yes : no).focus(); }
+      else if (!['Enter', ' '].includes(e.key) || !bg.contains(document.activeElement)) e.preventDefault();
+    };
+    document.addEventListener('keydown', keys, true);
+    document.body.append(bg); no.focus();
+  });
+  return (askLast = askLast.then(run));
+}
+// Fenster schließen, während Claude arbeitet (der Hauptprozess wartet kurz auf closeSeen, sonst fragt er selbst)
+let askingClose = false;
+async function askClose(busy) {
+  api.closeSeen?.();
+  if (askingClose) return;
+  askingClose = true;
+  const ok = await ask((busy === 1 ? _('Claude arbeitet noch in 1 Chat (Antwort oder Hintergrund-Aufgabe).') : _('Claude arbeitet noch in {n} Chats (Antwort oder Hintergrund-Aufgabe).', { n: busy })) + '\n\n'
+    + _('Beim Schließen wird die laufende Antwort abgebrochen. Bisherige Änderungen und der Verlauf bleiben erhalten – danach kannst du den Chat mit „mach weiter“ fortsetzen.'), _('Trotzdem schließen'));
+  askingClose = false;
+  if (ok) api.closeNow?.();
+}
+api.onAskClose?.(d => askClose(d?.busy || 1));
 function isDark() {
   const th = store?.settings?.theme || 'system';
   return th === 'dark' || (th === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -485,7 +521,7 @@ function openGroupForm(g = {}) {
     el('div', { class: 'row', style: 'margin-top:16px' },
       el('button', { class: 'primary', onclick: save }, g.id ? _('Speichern') : _('Gruppe anlegen')),
       g.id ? el('button', { class: 'ghost danger', style: 'margin-left:auto', onclick: async () => {
-        if (!confirm(_('Gruppe „{name}“ löschen?', { name: g.name }) + (n ? '\n\n' + _('Die Projekte darin bleiben erhalten und stehen danach unter „Ohne Gruppe“.') : ''))) return;
+        if (!(await ask(_('Gruppe „{name}“ löschen?', { name: g.name }) + (n ? '\n\n' + _('Die Projekte darin bleiben erhalten und stehen danach unter „Ohne Gruppe“.') : ''), _('Löschen')))) return;
         const r = await api.projects.groupRemove(g.id);
         if (r?.rejected) return toast(r.rejected);
         store = r; m.close(); renderRail();
@@ -623,7 +659,7 @@ function openHostProjectForm(host, pr = {}) {
     (hs.projectGroups || []).length ? el('label', { class: 'field' }, el('span', {}, _('Gruppe')), group) : null,
     el('div', { class: 'row', style: 'margin-top:16px' }, el('button', { class: 'primary', onclick: save }, pr.id ? _('Speichern') : _('Projekt anlegen')),
       pr.id && hs.canRemoveProjects ? el('button', { class: 'ghost danger', style: 'margin-left:auto', onclick: async () => {
-        if (!confirm(_('Projekt „{name}“ aus der Liste entfernen? Der Ordner auf dem Server bleibt erhalten.', { name: pr.name }))) return;
+        if (!(await ask(_('Projekt „{name}“ aus der Liste entfernen? Der Ordner auf dem Server bleibt erhalten.', { name: pr.name }), _('Entfernen')))) return;
         const r = await api.remote.call(host, 'projects:remove', [{ id: pr.id }]);
         if (r && !r.error) { hostStores[host] = r; if (hostProjectFilter[host] === pr.id) delete hostProjectFilter[host]; m.close(); renderProjectHead(); renderList(); }
       } }, _('Projekt entfernen')) : null));
@@ -733,7 +769,7 @@ function openProjectForm(pr = {}, done = null) { // done(id): nach dem Speichern
       pr.id ? el('button', { class: 'ghost danger', style: 'margin-left:auto', onclick: async () => {
         const n = tabs.filter(t => t.projectId === pr.id).length;
         const kept = n === 1 ? _('Der Chat bleibt erhalten und landet unter „Allgemein“.') : _('Die {n} Chats bleiben erhalten und landen unter „Allgemein“.', { n });
-        if (!confirm(_('Projekt „{name}“ löschen?', { name: pr.name }) + (n ? '\n\n' + kept : ''))) return;
+        if (!(await ask(_('Projekt „{name}“ löschen?', { name: pr.name }) + (n ? '\n\n' + kept : ''), _('Löschen')))) return;
         tabs.forEach(t => { if (t.projectId === pr.id) t.projectId = null; });
         saveTabs();
         store = await api.projects.remove(pr.id); m.close(); renderRail(); renderList();
@@ -832,9 +868,10 @@ async function moveTabToProfile(t, to) {
   }
   t.pendingProfile = null;
   if (t.sessionId) {
-    // Der Hauptprozess fragt vorher nach (Verlauf inkl. Dateiinhalten wird kopiert)
+    if (!(await ask(_('Chat in Konto „{name}“ übertragen?', { name: profile(to).name }) + '\n\n' + _('Der gesamte Verlauf inkl. Dateiinhalten und Befehlsausgaben wird in Konto „{name}“ kopiert. Im bisherigen Konto bleibt eine Sicherung, die nicht mehr im Verlauf erscheint.', { name: profile(to).name })
+      + '\n\n' + _('Nicht zwischen Firmen- und Privatkonten übertragen.'), _('Übertragen'), false))) { toast(_('Übertragung abgebrochen – der Chat bleibt im bisherigen Konto')); rerenderTab(t); return false; }
+    if (t.running) return moveTabToProfile(t, to); // inzwischen läuft eine Antwort: danach wechseln
     const r = await api.session.moveProfile({ tabId: t.id, sessionId: t.sessionId, cwd: t.cwd, fromProfileId: t.profileId, toProfileId: to });
-    if (r?.cancelled) { toast(_('Übertragung abgebrochen – der Chat bleibt im bisherigen Konto')); rerenderTab(t); return false; }
     if (r?.conflict || r?.error) { // nichts überschrieben: der Chat bleibt, wo er ist
       toast(r.conflict ? _('Im Konto „{name}“ liegt schon ein anderer Stand dieses Chats. Nichts wurde überschrieben, der Chat bleibt im bisherigen Konto.', { name: profile(to).name }) : _('Übertragung fehlgeschlagen – der Chat bleibt im bisherigen Konto'), null, 8000);
       rerenderTab(t); return false;
@@ -1209,9 +1246,9 @@ async function resumeFromHistory(h) {
   saveTabs();
 }
 
-function closeTab(id) {
+function closeTab(id, sure = false) {
   const at = tabs.findIndex(x => x.id === id), t = tabs[at], shown = page === 'chat' && panes.some((p, j) => paneTabId(p, j) === id);
-  if (t?.running && !t.mirror && !t.deviceChat && !confirm(_('Claude arbeitet noch in diesem Chat. Trotzdem schließen?'))) return;
+  if (!sure && t?.running && !t.mirror && !t.deviceChat) { ask(_('Claude arbeitet noch in diesem Chat. Trotzdem schließen?'), _('Trotzdem schließen')).then(ok => { if (ok) closeTab(id, true); }); return; }
   if (t?.deviceChat) dismissedDeviceChats.add(id); // Chat des Geräts läuft weiter – hier nur ausblenden
   else tapi(t).session.close(id);
   if (t?.named) rememberTitle(t); // vor der ersten Nachricht umbenannt: Sitzung war da noch unbekannt
@@ -2268,7 +2305,7 @@ async function installUpdate() {
     else toast(_('Update ist nicht mehr verfügbar'));
     return;
   }
-  if (tabs.some(t => t.running || bgRunning(t)) && !confirm(_('Claude arbeitet noch. Trotzdem neu starten und das Update installieren?'))) return;
+  if (tabs.some(t => t.running || bgRunning(t)) && !(await ask(_('Claude arbeitet noch. Trotzdem neu starten und das Update installieren?'), _('Jetzt neu starten')))) return;
   if (!(await api.update.install())) toast(_('Update ist nicht mehr verfügbar'));
 }
 { // Klassen am body für das Aussehen (siehe styles.css)
@@ -2644,11 +2681,11 @@ function renderAccountsList() {
         el('div', { class: 'info mono', title: p.configDir }, p.configDir)),
       el('div', { class: 'btns' },
         st?.envToken ? null : st?.loggedIn
-          ? el('button', { class: 'ghost', onclick: async () => { if (!confirm(_('Konto „{name}“ abmelden?', { name: p.name }))) return; await api.profiles.logout(p.id); refreshStatus(p.id); } }, _('Abmelden'))
+          ? el('button', { class: 'ghost', onclick: async () => { if (!(await ask(_('Konto „{name}“ abmelden?', { name: p.name }), _('Abmelden')))) return; await api.profiles.logout(p.id); refreshStatus(p.id); } }, _('Abmelden'))
           : el('button', { class: 'primary', onclick: () => startLogin(p) }, _('Anmelden')),
         el('button', { class: 'ghost', title: _('Name und Farbe ändern'), onclick: () => openEditProfile(p) }, _('Bearbeiten')),
         p.isDefault ? null : el('button', { class: 'ghost danger', onclick: async () => {
-          if (!confirm(_('Konto „{name}“ aus der App entfernen?\n\nDer Ordner {dir} bleibt erhalten.', { name: p.name, dir: p.configDir }))) return;
+          if (!(await ask(_('Konto „{name}“ aus der App entfernen?\n\nDer Ordner {dir} bleibt erhalten.', { name: p.name, dir: p.configDir }), _('Entfernen')))) return;
           store = await api.profiles.remove(p.id); renderRail(); renderAccountsList(); renderList(); renderUsage();
         } }, _('Entfernen'))));
   }));
@@ -2775,7 +2812,7 @@ function profileForm(initial, onSave, saveLabel) {
         toast(_('Token gesetzt – gilt für neu gestartete Chats')); m.close(); await refreshStatus(initial.id); openEditProfile(profile(initial.id));
       } }, _('Übernehmen')),
       st0?.envTokenAvailable ? el('button', { class: 'ghost danger', onclick: async () => {
-        if (!confirm(_('Token dieses Kontos aus Windows entfernen?'))) return;
+        if (!(await ask(_('Token dieses Kontos aus Windows entfernen?'), _('Entfernen')))) return;
         await api.profiles.tokenClear(initial.id); toast(_('Token entfernt')); m.close(); await refreshStatus(initial.id); openEditProfile(profile(initial.id));
       } }, _('Entfernen')) : null),
     envBox ? el('label', { class: 'row', style: 'margin-top:6px' }, envBox, _('Token für dieses Konto verwenden')) : null,
@@ -3180,7 +3217,7 @@ function drawRemote() {
         el('label', { class: 'row risk-right', title: _('Darf „!“-Befehle direkt auf diesem PC ausführen (ohne Claude, ohne Rückfrage)') }, bang, _('„!“-Befehle')),
         el('label', { class: 'row', title: _('Darf auf diesem PC Projekte und Ordner anlegen und umbenennen (nicht löschen)') }, projAllow, _('Projekte anlegen')),
         el('label', { class: 'row', title: _('Darf die SSH-Server dieses PCs nutzen (Chats laufen über diesen PC, der PC muss an sein)') }, srvAllow, _('SSH-Server')),
-        el('button', { class: 'ghost danger', onclick: async () => { if (!confirm(_('Gerät „{name}“ entfernen? Es kann sich danach nicht mehr verbinden.', { name: d.name }))) return; remoteState = await api.remote.deviceRemove(d.id); drawRemote(); } }, _('Entfernen')));
+        el('button', { class: 'ghost danger', onclick: async () => { if (!(await ask(_('Gerät „{name}“ entfernen? Es kann sich danach nicht mehr verbinden.', { name: d.name }), _('Entfernen')))) return; remoteState = await api.remote.deviceRemove(d.id); drawRemote(); } }, _('Entfernen')));
     }),
   ];
   const addr = el('input', { type: 'text', placeholder: _('Adresse (IP oder Name)'), style: 'flex:1' });
@@ -3203,7 +3240,7 @@ function drawRemote() {
       el('div', { class: 'grow' }, el('b', {}, x.name), el('small', {}, `${x.address}:${x.port}` + (x.relay ? ' · ' + _('Vermittler') : '') + ' · ' + (x.state === 'connected' ? (x.via === 'relay' ? _('verbunden über Vermittler') : _('verbunden')) : x.state === 'connecting' || x.state === 'reconnecting' ? _('verbinde …') : _('nicht verbunden')))),
       el('button', { class: 'primary', onclick: () => { $('#modal-root').replaceChildren(); showHost(x.id); } }, _('Chats zeigen')),
       el('button', { class: 'ghost danger', onclick: async () => {
-        if (!confirm(_('Haupt-PC „{name}“ entfernen?', { name: x.name }))) return;
+        if (!(await ask(_('Haupt-PC „{name}“ entfernen?', { name: x.name }), _('Entfernen')))) return;
         remoteState = await api.remote.hostRemove(x.id);
         delete hostStores[x.id];
         if (activeProjectId() === 'host:' + x.id) await switchProject('all');
@@ -3237,7 +3274,7 @@ function sshSection(r) {
         el('button', { class: 'ghost', title: _('Öffnet ein Terminal-Fenster mit „claude auth login“ auf dem Server'), onclick: () => api.remote.ssh.terminal(x.id.slice(4), true) }, _('Claude anmelden')),
         el('button', { class: 'ghost', onclick: () => api.remote.ssh.terminal(x.id.slice(4), false) }, _('Terminal öffnen')),
         el('button', { class: 'ghost danger', onclick: async () => {
-          if (!confirm(_('Server „{name}“ entfernen? Laufende Chats dort werden beendet.', { name: x.name }))) return;
+          if (!(await ask(_('Server „{name}“ entfernen? Laufende Chats dort werden beendet.', { name: x.name }), _('Entfernen')))) return;
           remoteState = await api.remote.ssh.remove(x.id.slice(4)); delete hostStores[x.id];
           if (activeProjectId() === 'host:' + x.id) await switchProject('all');
           drawRemote(); renderRail();

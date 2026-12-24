@@ -92,6 +92,7 @@ pub fn save_file(title: &str, dir: Option<std::path::PathBuf>, name: &str, filte
 
 pub fn set_zoom(f: f64) -> bool { main_window().is_some_and(|w| w.set_zoom(f).is_ok()) }
 
+pub static CLOSE_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); // Oberfläche zeigt die Rückfrage beim Schließen
 pub fn focus_main() {
     if let Some(w) = main_window() { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
 }
