@@ -412,6 +412,36 @@ pub fn session_cwd(profile: &Value, session_id: &str) -> Option<String> {
     }
     Some(String::new())
 }
+// Einträge eines Verlaufs: Nachrichten nach uuid; Zeilen ohne uuid (Titel, letzte Eingabe …) zählen nicht
+fn entry_ids(f: &Path) -> std::io::Result<HashSet<String>> {
+    let text = std::fs::read(f)?;
+    let mut ids = HashSet::new();
+    for line in String::from_utf8_lossy(&text).split('\n').filter(|l| !l.trim().is_empty()) {
+        match serde_json::from_str::<Value>(line) {
+            Ok(o) => if let Some(u) = o["uuid"].as_str() { ids.insert(u.to_string()); } else if !o["message"].is_null() { ids.insert(line.to_string()); },
+            Err(_) => { ids.insert(line.to_string()); }
+        }
+    }
+    Ok(ids)
+}
+// Verlauf in ein anderes Konto übertragen, ohne etwas zu verlieren: eine vorhandene Datei wird nur ersetzt, wenn alle ihre
+// Nachrichten auch in der neuen stehen. Die alte Datei heißt danach „….jsonl.moved“ und erscheint nicht mehr im Verlauf.
+fn transfer_file(src: &Path, dst: &Path) -> std::io::Result<Value> {
+    let with = |p: &Path, ext: &str| PathBuf::from(format!("{}{ext}", p.to_string_lossy()));
+    let a = entry_ids(src)?;
+    let b = if dst.exists() { Some(entry_ids(dst)?) } else { None };
+    let older = b.as_ref().is_none_or(|b| b.is_subset(&a));
+    if !older && !b.is_some_and(|b| a.is_subset(&b)) { return Ok(json!({ "ok": false, "conflict": true })); }
+    if older {
+        let tmp = with(dst, ".tmp");
+        std::fs::copy(src, &tmp)?;
+        std::fs::rename(&tmp, dst)?;
+    }
+    let mut parked = with(src, ".moved");
+    if parked.exists() && !entry_ids(&parked).is_ok_and(|p| p.is_subset(&a)) { parked = with(src, &format!(".{}.moved", now_ms())); }
+    if let Err(e) = std::fs::rename(src, &parked) { log(&format!("Übertragung: alte Datei bleibt liegen: {e}")); } // gesperrt: Übertragung gilt trotzdem
+    Ok(json!({ "ok": true, "newer": !older }))
+}
 pub async fn move_profile(a: &Value) -> Value {
     let (from, to) = (crate::store::profile(&a["fromProfileId"]), crate::store::profile(&a["toProfileId"]));
     let (Some(from), Some(to)) = (from, to) else { return json!({ "ok": false, "error": tr("Konto unbekannt", "Unknown account") }) };
@@ -420,19 +450,27 @@ pub async fn move_profile(a: &Value) -> Value {
     let n = to["name"].as_str().unwrap_or("").to_string();
     let ok = tokio::task::spawn_blocking(move || crate::app::confirm(true, &tr("Chat in anderes Konto übertragen", "Transfer chat to another account"),
         &tr3(&format!("Chat in Konto „{n}“ übertragen?"), &format!("Transfer chat to account “{n}”?"), &format!("Sohbet “{n}” hesabına aktarılsın mı?")),
-        &tr3(&format!("Der gesamte Verlauf inkl. Dateiinhalten und Befehlsausgaben wird in Konto „{n}“ kopiert. Nicht zwischen Firmen- und Privatkonten übertragen."),
-            &format!("The entire history, including file contents and command output, will be copied to account “{n}”. Do not transfer between work and personal accounts."),
-            &format!("Dosya içerikleri ve komut çıktıları dahil tüm geçmiş “{n}” hesabına kopyalanır. İş ve kişisel hesaplar arasında aktarmayın.")),
+        &tr3(&format!("Der gesamte Verlauf inkl. Dateiinhalten und Befehlsausgaben wird in Konto „{n}“ kopiert. Im bisherigen Konto bleibt eine Sicherung, die nicht mehr im Verlauf erscheint. Nicht zwischen Firmen- und Privatkonten übertragen."),
+            &format!("The entire history, including file contents and command output, will be copied to account “{n}”. The current account keeps a backup that no longer appears in the history. Do not transfer between work and personal accounts."),
+            &format!("Dosya içerikleri ve komut çıktıları dahil tüm geçmiş “{n}” hesabına kopyalanır. Mevcut hesapta, geçmişte artık görünmeyen bir yedek kalır. İş ve kişisel hesaplar arasında aktarmayın.")),
         &tr("Abbrechen", "Cancel"), &tr("Übertragen", "Transfer"))).await.unwrap_or(false);
     if !ok { return json!({ "ok": false, "cancelled": true }); }
+    // Claude zuerst beenden, sonst schreibt es noch in die alte Datei
+    let tab_id = a["tabId"].as_str().unwrap_or("").to_string();
+    let exited = app().st.lock().unwrap().sessions.get(&tab_id).map(|s| s.exited.clone());
+    if let Some(x) = exited {
+        stop_session(&tab_id);
+        for _ in 0..40 { if x.load(Ordering::SeqCst) { break; } tokio::time::sleep(Duration::from_millis(100)).await; }
+    }
     let Some(src) = find_session_file(&from, &a["sessionId"], &a["cwd"]) else { return json!({ "ok": false }) };
     let dst_root = Path::new(to["configDir"].as_str().unwrap_or("")).join("projects");
     let c = a["cwd"].as_str().filter(|c| !c.is_empty()).map(String::from).unwrap_or_else(home);
     let dst_dir = dst_root.join(core::encode_cwd(&c));
     let dst = dst_dir.join(format!("{}.jsonl", a["sessionId"].as_str().unwrap_or("")));
     if !inside(&dst_root, &dst) { return json!({ "ok": false }); }
-    match std::fs::create_dir_all(&dst_dir).and_then(|_| std::fs::copy(&src, &dst)) {
-        Ok(_) => json!({ "ok": true }),
+    let done = tokio::task::spawn_blocking(move || std::fs::create_dir_all(&dst_dir).and_then(|_| transfer_file(&src, &dst))).await;
+    match done.unwrap_or_else(|e| Err(std::io::Error::other(e))) {
+        Ok(v) => v,
         Err(e) => { log(&format!("Übertragung: {e}")); json!({ "ok": false, "error": e.to_string() }) }
     }
 }
@@ -465,4 +503,26 @@ fn hard_links(p: &Path) -> u32 {
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     unsafe { if GetFileInformationByHandle(windows::Win32::Foundation::HANDLE(f.as_raw_handle()), &mut info).is_err() { return 0; } }
     info.nNumberOfLinks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn transfer_never_loses_messages() {
+        let d = std::env::temp_dir().join(format!("swapline-transfer-{}", random_hex(6)));
+        std::fs::create_dir_all(&d).unwrap();
+        let (a, b, moved) = (d.join("a.jsonl"), d.join("b.jsonl"), d.join("a.jsonl.moved"));
+        let put = |f: &Path, ids: &[&str]| std::fs::write(f, ids.iter().map(|i| format!("{{\"uuid\":\"{i}\"}}\n")).collect::<String>() + "{\"type\":\"ai-title\"}\n").unwrap();
+        let n = |f: &Path| entry_ids(f).unwrap().len();
+        put(&a, &["1", "2"]); // Ziel fehlt
+        assert!(transfer_file(&a, &b).unwrap()["ok"] == true && n(&b) == 2 && !a.exists() && n(&moved) == 2);
+        put(&a, &["1", "2", "3"]); // Ziel älter
+        assert!(transfer_file(&a, &b).unwrap()["newer"] == false && n(&b) == 3 && n(&moved) == 3);
+        put(&a, &["1"]); // Ziel neuer: bleibt; die vorhandene Sicherung auch
+        assert!(transfer_file(&a, &b).unwrap()["newer"] == true && n(&b) == 3 && n(&moved) == 3 && !a.exists());
+        put(&a, &["1", "9"]); // beide haben eigene Nachrichten: nichts anfassen
+        assert!(transfer_file(&a, &b).unwrap()["conflict"] == true && n(&b) == 3 && n(&a) == 2);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }

@@ -881,4 +881,10 @@ const EN = {
   'Artefakte': 'Artifacts',
   'Artefakte dieses Chats': 'Artifacts of this chat',
   'Claude legt Seiten, Diagramme und Berichte, um die du bittest, als Datei im Ordner „artifacts“ an. Swapline zeigt sie neben dem Chat.': 'Claude writes pages, diagrams and reports you ask for as files in the “artifacts” folder. Swapline shows them next to the chat.',
+  'Chat geschlossen': 'Chat closed',
+  'Rückgängig': 'Undo',
+  'Übertragung fehlgeschlagen – der Chat bleibt im bisherigen Konto': 'Transfer failed – the chat stays in its current account',
+  'Im Konto „{name}“ liegt schon ein anderer Stand dieses Chats. Nichts wurde überschrieben, der Chat bleibt im bisherigen Konto.': 'Account “{name}” already has a different version of this chat. Nothing was overwritten, the chat stays in its current account.',
+  'Hütte': 'Cabin',
+  'Licht an oder aus': 'Light on or off',
 };

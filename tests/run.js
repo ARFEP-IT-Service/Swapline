@@ -153,6 +153,17 @@ if (!filter || 'helpers'.includes(filter)) { // Hilfsagenten (Haiku/Sonnet) nur 
   const brOk = br.join(' ').includes(`--resume ${S1} --resume-session-at ${A1} --fork-session`) && !noSess.includes('--resume-session-at');
   if (brOk) passed++; else failed++;
   console.log(`  ${brOk ? '✓' : '✕'} Bearbeiten: ab früherer Nachricht als eigener Zweig (--resume-session-at … --fork-session), nur mit Sitzung${brOk ? '' : '\n      ' + br.join(' ')}`);
+  { // Verlauf in ein anderes Konto übertragen
+    const { transferSession } = require(path.join(root, 'src', 'chat-core.js')), d = fs.mkdtempSync(path.join(os.tmpdir(), 'swapline-transfer-'));
+    const a = path.join(d, 'a.jsonl'), b = path.join(d, 'b.jsonl'), put = ids => fs.writeFileSync(a, ids.map(i => JSON.stringify({ uuid: i })).join('\n') + '\n'), n = f => fs.readFileSync(f, 'utf8').trim().split('\n').length;
+    put(['1', '2']); const t1 = transferSession(a, b), o1 = t1.ok && n(b) === 2 && !fs.existsSync(a) && n(a + '.moved') === 2;
+    put(['1', '2', '3']); const o2 = transferSession(a, b).ok && n(b) === 3;
+    put(['1']); const t3 = transferSession(a, b), o3 = t3.newer && n(b) === 3 && n(a + '.moved') === 3;
+    put(['1', '9']); const t4 = transferSession(a, b), o4 = t4.conflict && !t4.ok && n(b) === 3 && n(a) === 2;
+    fs.rmSync(d, { recursive: true, force: true });
+    const trOk = o1 && o2 && o3 && o4; if (trOk) passed++; else failed++;
+    console.log(`  ${trOk ? '✓' : '✕'} Kontowechsel: neuerer Stand im Zielkonto wird nie überschrieben ${trOk ? '' : [o1, o2, o3, o4]}`);
+  }
   if (ok) passed++; else failed++;
   console.log(`  ${ok ? '✓' : '✕'} Hilfsagenten: nur mit Einstellung, Haiku für Leichtes, Sonnet für Mittleres, Hauptmodell bleibt${ok ? '' : '\n      ' + JSON.stringify(on)}`);
 }

@@ -15,8 +15,14 @@ Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 - Artefakte laufen abgeschottet: kein Zugriff auf Swapline oder Dateien, Internet nur nach „Erlauben“. Tritt ein Fehler auf,
   übernimmt „Claude beheben lassen“ ihn ins Eingabefeld.
 - Claude legt Ergebnisse zum Ansehen von selbst im Ordner „artifacts“ an (abschaltbar: Einstellungen → Neue Chats → Artefakte).
+- Neu: **„Rückgängig“ nach „Chat schließen“** – der Chat kommt mit Inhalt an dieselbe Stelle zurück.
+- Behoben: Liegt derselbe Chat in zwei Konten, öffnet der Verlauf jetzt den aus dem angezeigten Konto.
+- Behoben: Beim Übertragen in ein anderes Konto konnte eine ältere Kopie einen neueren Chat überschreiben. Jetzt bleibt der neuere
+  Stand; haben beide eigene Nachrichten, wird nichts übertragen. Im alten Konto bleibt nur eine Sicherung (`.jsonl.moved`), die
+  nicht mehr im Verlauf erscheint.
 - Weihnachtsdeko überarbeitet: Lichterkette in Bögen zwischen den Leisten; Schnee mit Böen, der auch von den Seiten kommt und
-  unten zu Schneewehen wird; die Schneehauben der Leisten legen sich über die Ecken.
+  unten zu Schneewehen wird; die Schneehauben der Leisten legen sich über die Ecken. Der Weihnachtsmann fliegt hinter der
+  mittleren Spalte durch die Wolken, links steht eine verschneite Hütte (Klick schaltet das Licht).
 - Intern: Veröffentlichen direkt vom eigenen PC (`tools/release.js`).
 
 ## [0.31.0] – 2026-12-24

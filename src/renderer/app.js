@@ -238,9 +238,11 @@ function fmtTime(ts) {
   if (now - d < 6 * 864e5) return d.toLocaleDateString(locale(), { weekday: 'short' });
   return d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: '2-digit' });
 }
-function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+function toast(msg, action = null, ms = 2600) { // action: { label, run } – Knopf neben dem Text
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show'); t.classList.toggle('act', !!action);
+  const hide = () => t.classList.remove('show', 'act');
+  if (action) t.append(el('button', { onclick: () => { hide(); action.run(); } }, action.label));
+  clearTimeout(toast._t); toast._t = setTimeout(hide, ms);
 }
 function isDark() {
   const th = store?.settings?.theme || 'system';
@@ -831,12 +833,19 @@ async function moveTabToProfile(t, to) {
   t.pendingProfile = null;
   if (t.sessionId) {
     // Der Hauptprozess fragt vorher nach (Verlauf inkl. Dateiinhalten wird kopiert)
-    const r = await api.session.moveProfile({ sessionId: t.sessionId, cwd: t.cwd, fromProfileId: t.profileId, toProfileId: to });
+    const r = await api.session.moveProfile({ tabId: t.id, sessionId: t.sessionId, cwd: t.cwd, fromProfileId: t.profileId, toProfileId: to });
     if (r?.cancelled) { toast(_('Übertragung abgebrochen – der Chat bleibt im bisherigen Konto')); rerenderTab(t); return false; }
+    if (r?.conflict || r?.error) { // nichts überschrieben: der Chat bleibt, wo er ist
+      toast(r.conflict ? _('Im Konto „{name}“ liegt schon ein anderer Stand dieses Chats. Nichts wurde überschrieben, der Chat bleibt im bisherigen Konto.', { name: profile(to).name }) : _('Übertragung fehlgeschlagen – der Chat bleibt im bisherigen Konto'), null, 8000);
+      rerenderTab(t); return false;
+    }
+    if (r?.newer) { t.items = []; t.loaded = false; } // dort lag schon ein neuerer Stand: den anzeigen
     if (!r?.ok) { toast(_('Verlauf konnte nicht übernommen werden – der Chat startet neu')); t.sessionId = null; }
   }
   const st = status[pkey(t.host, to)];
   await changeTab({ profileId: to }, _('Weiter mit Konto „{name}“', { name: hostProfiles(t.host).find(p => p.id === to)?.name || '?' }) + (st?.email ? ' (' + st.email + ')' : '') + (st && !st.loggedIn ? ' – ' + _('nicht angemeldet!') : ''), t);
+  historyCache = {};
+  if (!t.loaded && t.id === activeTabId) await openTab(t.id, false);
 }
 
 // ---------- Modelle & Aufwand ----------
@@ -1189,7 +1198,8 @@ async function newChat(cwd) {
 }
 
 async function resumeFromHistory(h) {
-  const existing = tabs.find(t => t.sessionId === h.sessionId && (t.host || null) === (h.host || null));
+  const profileId = h.profileId || store.activeProfileId; // dieselbe Sitzung kann in mehreren Konten liegen
+  const existing = tabs.find(t => t.sessionId === h.sessionId && (t.host || null) === (h.host || null) && t.profileId === profileId);
   if (existing) { view = 'chats'; setSeg(); return openTab(existing.id); }
   const t = makeTab({ title: sessionTitle(h), named: sessionTitle(h) !== h.title, cwd: h.cwd, sessionId: h.sessionId, updated: h.mtime, loaded: false, ...(h.host ? { host: h.host, profileId: h.profileId, projectId: null } : {}) });
   if (isLive(h)) t.items.push({ kind: 'sys', error: true, text: _('Achtung: Diese Sitzung wird gerade woanders benutzt (z. B. im Terminal).\nBitte dort zuerst beenden, bevor du hier weiterschreibst – sonst arbeiten zwei Claude-Prozesse gleichzeitig an derselben Sitzung.') });
@@ -1200,7 +1210,7 @@ async function resumeFromHistory(h) {
 }
 
 function closeTab(id) {
-  const t = tabs.find(x => x.id === id);
+  const at = tabs.findIndex(x => x.id === id), t = tabs[at], shown = page === 'chat' && panes.some((p, j) => paneTabId(p, j) === id);
   if (t?.running && !t.mirror && !t.deviceChat && !confirm(_('Claude arbeitet noch in diesem Chat. Trotzdem schließen?'))) return;
   if (t?.deviceChat) dismissedDeviceChats.add(id); // Chat des Geräts läuft weiter – hier nur ausblenden
   else tapi(t).session.close(id);
@@ -1211,6 +1221,21 @@ function closeTab(id) {
   panes.forEach((p, j) => { if (j !== focusedPane && p.tabId === id) { p.tabId = null; withPane(p, renderChat); } });
   saveTabs(); renderList(); renderChat();
   if (page === 'chat' && !panes.some((p, j) => paneTabId(p, j))) setPage('home');
+  if (t) toast(_('Chat geschlossen'), { label: _('Rückgängig'), run: () => reopenTab(t, at, shown) }, 8000);
+}
+// „Rückgängig“ nach dem Schließen: derselbe Chat an derselben Stelle, im selben Konto; Claude setzt ihn bei der nächsten Nachricht fort
+function reopenTab(t, at, show) {
+  if (t.mirror) dismissedMirrors.delete(t.host + '|' + t.hostTab);
+  if (t.deviceChat) dismissedDeviceChats.delete(t.id);
+  const again = tabs.find(x => x.id === t.id || (t.sessionId && x.sessionId === t.sessionId && x.profileId === t.profileId && (x.host || null) === (t.host || null)));
+  if (again) t = again; // inzwischen schon wieder da (z. B. über den Verlauf)
+  else {
+    if (t.mirror || t.deviceChat) { t.attached = false; if (t.sessionId) { t.items = []; t.loaded = false; } } // lief anderswo weiter: neu laden
+    else { t.running = false; t.items = t.items.filter(x => !x.requestId || x.answered); }
+    tabs.splice(Math.min(at, tabs.length), 0, t);
+  }
+  if (show) openTab(t.id); else renderList();
+  saveTabs();
 }
 
 const HISTORY_TURNS = 3, OLDER_TURNS = 5;

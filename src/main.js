@@ -99,7 +99,7 @@ function uiLang() {
 const TR = require('./renderer/i18n-tr.js');
 const tr = (de, en, tk) => { const l = uiLang(); return l === 'en' ? en : l === 'tr' ? (tk ?? (Object.prototype.hasOwnProperty.call(TR, de) ? TR[de] : en)) : de; };
 // Gemeinsam mit dem Server-Dienst (server/): Nachrichten und Antworten prüfen, Startparameter, Verlauf lesen
-const { validContent, IMAGE_MEDIA, claudeArgs, checkResponse, encodeCwd, readHead, parseSessionHead, listSessions, loadTranscript, transcriptFromText, pageTranscript, readImage, readMedia, fetchWebImage, IMAGE_EXT, serverImageScript, serverImageResult } = require('./chat-core');
+const { transferSession, validContent, IMAGE_MEDIA, claudeArgs, checkResponse, encodeCwd, readHead, parseSessionHead, listSessions, loadTranscript, transcriptFromText, pageTranscript, readImage, readMedia, fetchWebImage, IMAGE_EXT, serverImageScript, serverImageResult } = require('./chat-core');
 const listHistory = (profile, limit = 200) => listSessions(path.join(profile.configDir, 'projects'), tr('(ohne Titel)', '(untitled)'), limit);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isModel = v => v === '' || (typeof v === 'string' && /^[a-z0-9][a-z0-9.\-[\]]{0,63}$/i.test(v));
@@ -440,16 +440,14 @@ function findSessionFile(profile, sessionId, cwd) {
   return candidates.find(f => inside(root, f) && fs.existsSync(f) && fs.statSync(f).isFile()) || null;
 }
 function copySessionToProfile(sessionId, cwd, fromProfile, toProfile) {
-  if (fromProfile.configDir === toProfile.configDir) return true;
   const src = findSessionFile(fromProfile, sessionId, cwd);
-  if (!src) return false;
+  if (!src) return { ok: false };
   const dstRoot = path.join(toProfile.configDir, 'projects');
   const dstDir = path.join(dstRoot, encodeCwd(typeof cwd === 'string' && cwd ? cwd : HOME));
   const dst = path.join(dstDir, sessionId + '.jsonl');
-  if (!inside(dstRoot, dst)) return false;
+  if (!inside(dstRoot, dst)) return { ok: false };
   fs.mkdirSync(dstDir, { recursive: true });
-  fs.copyFileSync(src, dst);
-  return true;
+  return transferSession(src, dst);
 }
 
 // ---------- IPC ----------
@@ -966,7 +964,7 @@ handle('session:bash', (_e, { tab: rawTab, command } = {}) => {
 handle('session:restart', (_e, tabId) => { if (!_e?.remote && remoteTabs.has(tabId)) return false; stopSession(tabId); return true; });
 handle('session:close', (_e, tabId) => { if (!_e?.remote && remoteTabs.has(tabId)) return false; stopSession(tabId); return true; });
 // Übertragung eines Chats in ein anderes Konto – nur nach ausdrücklicher Bestätigung im Hauptprozess
-handle('session:moveProfile', (_e, { sessionId, cwd, fromProfileId, toProfileId } = {}) => {
+handle('session:moveProfile', async (_e, { tabId, sessionId, cwd, fromProfileId, toProfileId } = {}) => {
   const from = profileById(fromProfileId), to = profileById(toProfileId);
   if (!from || !to) return { ok: false, error: tr('Konto unbekannt', 'Unknown account') };
   if (typeof sessionId !== 'string' || !UUID_RE.test(sessionId)) { logError('session:moveProfile abgelehnt: ungültige Session-ID'); return { ok: false, error: tr('ungültige Session-ID', 'invalid session ID') }; }
@@ -975,12 +973,14 @@ handle('session:moveProfile', (_e, { sessionId, cwd, fromProfileId, toProfileId 
     type: 'warning', buttons: [tr('Abbrechen', 'Cancel'), tr('Übertragen', 'Transfer')], defaultId: 0, cancelId: 0, noLink: true,
     title: tr('Chat in anderes Konto übertragen', 'Transfer chat to another account'),
     message: tr(`Chat in Konto „${to.name}“ übertragen?`, `Transfer chat to account “${to.name}”?`, `Sohbet “${to.name}” hesabına aktarılsın mı?`),
-    detail: tr(`Der gesamte Verlauf inkl. Dateiinhalten und Befehlsausgaben wird in Konto „${to.name}“ kopiert. Nicht zwischen Firmen- und Privatkonten übertragen.`,
-      `The entire history, including file contents and command output, will be copied to account “${to.name}”. Do not transfer between work and personal accounts.`,
-      `Dosya içerikleri ve komut çıktıları dahil tüm geçmiş “${to.name}” hesabına kopyalanır. İş ve kişisel hesaplar arasında aktarmayın.`),
+    detail: tr(`Der gesamte Verlauf inkl. Dateiinhalten und Befehlsausgaben wird in Konto „${to.name}“ kopiert. Im bisherigen Konto bleibt eine Sicherung, die nicht mehr im Verlauf erscheint. Nicht zwischen Firmen- und Privatkonten übertragen.`,
+      `The entire history, including file contents and command output, will be copied to account “${to.name}”. The current account keeps a backup that no longer appears in the history. Do not transfer between work and personal accounts.`,
+      `Dosya içerikleri ve komut çıktıları dahil tüm geçmiş “${to.name}” hesabına kopyalanır. Mevcut hesapta, geçmişte artık görünmeyen bir yedek kalır. İş ve kişisel hesaplar arasında aktarmayın.`),
   });
   if (ok !== 1) return { ok: false, cancelled: true };
-  try { return { ok: copySessionToProfile(sessionId, cwd, from, to) }; } catch (e) { logError('Übertragung: ' + e.message); return { ok: false, error: e.message }; }
+  const proc = sessions.get(tabId)?.proc; // Claude zuerst beenden, sonst schreibt es noch in die alte Datei
+  if (proc) { stopSession(tabId); for (let i = 0; i < 40 && proc.exitCode === null && proc.signalCode === null; i++) await new Promise(r => setTimeout(r, 100)); }
+  try { return copySessionToProfile(sessionId, cwd, from, to); } catch (e) { logError('Übertragung: ' + e.message); return { ok: false, error: e.message }; }
 });
 // Nur existierende Ordner im Explorer öffnen – nie Dateien oder Programme
 // Fenster nach vorne holen (Klick auf eine Benachrichtigung) bzw. in der Taskleiste blinken lassen

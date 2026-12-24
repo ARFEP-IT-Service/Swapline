@@ -348,5 +348,31 @@ function fetchWebImage(url, redirects = 3) {
   });
 }
 
-module.exports = { HELPER_AGENTS, same, claudeArgs, checkResponse, encodeCwd, readHead, readTail, listSessions, parseSessionHead, loadTranscript, transcriptFromText,
+// Einträge eines Verlaufs: Nachrichten nach uuid; Zeilen ohne uuid (Titel, letzte Eingabe …) zählen nicht
+function entryIds(file) {
+  const ids = new Set();
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try { const o = JSON.parse(line); if (typeof o.uuid === 'string') ids.add(o.uuid); else if (o.message) ids.add(line); } catch { ids.add(line); }
+  }
+  return ids;
+}
+const within = (a, b) => [...a].every(x => b.has(x));
+// Verlauf in ein anderes Konto übertragen, ohne etwas zu verlieren: eine vorhandene Datei wird nur ersetzt, wenn alle ihre
+// Nachrichten auch in der neuen stehen. Die alte Datei heißt danach „….jsonl.moved“ und erscheint nicht mehr im Verlauf.
+function transferSession(src, dst) {
+  const a = entryIds(src), b = fs.existsSync(dst) ? entryIds(dst) : null;
+  const older = !b || within(b, a);
+  if (!older && !within(a, b)) return { ok: false, conflict: true };
+  if (older) {
+    const tmp = dst + '.tmp';
+    fs.copyFileSync(src, tmp); fs.renameSync(tmp, dst);
+  }
+  let parked = src + '.moved';
+  if (fs.existsSync(parked) && !within(entryIds(parked), a)) parked = src + '.' + Date.now() + '.moved';
+  try { fs.renameSync(src, parked); } catch {} // gesperrt: Übertragung gilt trotzdem
+  return { ok: true, newer: !older };
+}
+
+module.exports = { transferSession, HELPER_AGENTS, same, claudeArgs, checkResponse, encodeCwd, readHead, readTail, listSessions, parseSessionHead, loadTranscript, transcriptFromText,
   isPrompt, slimMessage, pageTranscript, IMAGE_MEDIA, validContent, readImage, readMedia, sniffImage, publicIp, fetchWebImage, IMAGE_EXT, IMAGE_MAX, serverImageScript, serverImageResult };

@@ -141,9 +141,11 @@ try {
   check('Akzentfarbe umschalten', getComputedStyle(document.documentElement).getPropertyValue('--accent') !== c0 && accent() === 'gruen');
   check('Außerhalb der Weihnachtszeit keine Deko-Einstellung', !document.querySelector('[data-x]') && !$('#xmas'));
   xmasToday = () => new Date(2026, 11, 24); applyXmas(); openSettings(); await sleep(100);
-  check('Weihnachten: Deko erscheint', !!$('#xmas') && document.documentElement.hasAttribute('data-x-schnee') && document.querySelectorAll('[data-x]').length === 7);
+  check('Weihnachten: Deko erscheint', !!$('#xmas') && document.documentElement.hasAttribute('data-x-schnee') && document.querySelectorAll('[data-x]').length === 8);
   const wb = $('#xmas .wirebox').getBoundingClientRect(), wl = $('.isl.tl').getBoundingClientRect(), wr = $('.isl.tr').getBoundingClientRect();
   check('Lichterkette hängt zwischen den Leisten, nicht über ihnen', $('#xmas .wirebox').hidden || (Math.abs(wb.left - wl.right) < 2 && Math.abs(wb.right - wr.left) < 2 && document.querySelectorAll('#xmas .glow').length > 1), JSON.stringify([wb.left, wl.right, wb.right, wr.left]));
+  check('Hütte steht auf dem Kasten mit dem Konto, Klick schaltet das Licht', (() => { const h = $('#xmas .hut'), r = h.getBoundingClientRect(), a = $('#btn-account').getBoundingClientRect(); h.click(); const d = h.classList.contains('dark'); h.click(); return d && !h.classList.contains('dark') && (!r.width || Math.abs(a.top - r.bottom) < 22); })());
+  if (!calmMotion.matches && $('#xmas .flight').clientWidth) { flying = false; flySleigh(); const f = $('#xmas .flight'); check('Schlitten fliegt hinter der mittleren Spalte, mit Wolken', !!f.querySelector('.sleigh') && f.querySelectorAll('.cloud').length === 6 && getComputedStyle(f).maskImage.includes('gradient') && getComputedStyle(f).pointerEvents === 'none'); }
   if (!calmMotion.matches) check('Schnee fällt und bleibt unten liegen', await until(() => flakes.length > 20 && drift.length > 20 && drift.every(h => h >= 1 && h < 90), 4000), flakes.length + '/' + drift.length);
   await click('[data-x="schnee"]');
   check('Weihnachten: einzeln abschaltbar', !document.documentElement.hasAttribute('data-x-schnee') && document.documentElement.hasAttribute('data-x-lichter'));

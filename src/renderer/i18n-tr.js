@@ -889,6 +889,12 @@ const TR = {
   'Claude legt Seiten, Diagramme und Berichte, um die du bittest, als Datei im Ordner „artifacts“ an. Swapline zeigt sie neben dem Chat.': 'Claude, istediğin sayfaları, diyagramları ve raporları “artifacts” klasörüne dosya olarak yazar. Swapline bunları sohbetin yanında gösterir.',
   'Zu groß für die Vorschau': 'Önizleme için çok büyük',
   'Artefakt speichern': 'Artifact\'i kaydet',
+  'Chat geschlossen': 'Sohbet kapatıldı',
+  'Rückgängig': 'Geri al',
+  'Übertragung fehlgeschlagen – der Chat bleibt im bisherigen Konto': 'Aktarım başarısız – sohbet mevcut hesapta kalıyor',
+  'Im Konto „{name}“ liegt schon ein anderer Stand dieses Chats. Nichts wurde überschrieben, der Chat bleibt im bisherigen Konto.': '“{name}” hesabında bu sohbetin farklı bir hâli zaten var. Hiçbir şeyin üzerine yazılmadı, sohbet mevcut hesapta kalıyor.',
+  'Hütte': 'Kulübe',
+  'Licht an oder aus': 'Işığı aç veya kapat',
 };
 
 if (typeof module !== 'undefined') module.exports = TR;

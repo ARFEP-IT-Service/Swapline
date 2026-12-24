@@ -435,5 +435,22 @@
   const mTexts = [...document.querySelectorAll('.modal option')].map(o => o.textContent);
   loadModels = realLoad; if (oldInfo) modelInfo[store.activeProfileId] = oldInfo; else delete modelInfo[store.activeProfileId];
   check('Einstellungen: Standard-Modell wird beim Öffnen aktualisiert', mTexts.includes('Standard · Opus 5.6') && !mTexts.some(x => x.includes('Opus 5.5')), JSON.stringify(mTexts.slice(0, 6)));
+  // Verlauf: dieselbe Sitzung in zwei Konten – geöffnet wird die aus dem angezeigten Konto
+  const SID = '44444444-4444-4444-8444-444444444444', acc = store.activeProfileId;
+  const foreign = makeTab({ title: 'Alte Kopie', profileId: 'anderes-konto', sessionId: SID }); tabs.push(foreign);
+  await resumeFromHistory({ sessionId: SID, title: 'Aktuell', cwd: '', mtime: Date.now() - 9e6 }); await sleep(100);
+  const mine = currentTab();
+  check('Verlauf öffnet den Chat aus dem angezeigten Konto', mine !== foreign && mine?.profileId === acc && mine.sessionId === SID && store.activeProfileId === acc);
+  await resumeFromHistory({ sessionId: SID, title: 'Aktuell', cwd: '', mtime: 1 });
+  check('Verlauf: offener Chat desselben Kontos wird nicht doppelt geöffnet', currentTab() === mine && tabs.filter(x => x.sessionId === SID).length === 2);
+  // Chat schließen und „Rückgängig“
+  tabs.splice(tabs.indexOf(mine), 1); tabs.splice(1, 0, mine); mine.items = [{ kind: 'me', text: 'Bleibt da', time: Date.now() }]; renderChat();
+  closeTab(mine.id);
+  const undo = $('#toast button'), gone = !tabs.includes(mine);
+  check('Chat schließen bietet „Rückgängig“ an', gone && undo?.textContent === 'Rückgängig' && getComputedStyle($('#toast')).pointerEvents === 'auto');
+  undo.click(); await sleep(100);
+  check('Rückgängig: Chat mit Inhalt an derselben Stelle wieder offen', tabs[1] === mine && currentTab() === mine && mine.profileId === acc && $('#messages').textContent.includes('Bleibt da') && !$('#toast').classList.contains('show'));
+  check('Rückgängig: Chat ist wieder gespeichert', JSON.parse(localStorage.getItem(LS_TABS)).tabs.some(x => x.id === mine.id));
+  closeTab(mine.id); closeTab(foreign.id);
   return T;
 })()
