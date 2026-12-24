@@ -181,13 +181,16 @@ pub async fn ext_action(a: &Value) -> Value {
 // ---------- Konsolenfenster ----------
 // claude.exe in einem eigenen, sichtbaren Konsolenfenster (bleibt offen, -NoExit) über „cmd /c start“. Der Pfad zu
 // claude.exe geht über die Umgebung, nie in eine Befehlszeile; die Argumente sind fest.
+// Befehlszeile wörtlich (raw_arg): .args() macht aus den Anführungszeichen \"\", das versteht cmd.exe nicht – bis 0.27.2 kam
+// deshalb „Windows kann \\ nicht finden“ statt des Fensters. ps ist ein fester Systempfad, cmd besteht aus geprüften Wörtern.
+fn console_line(ps: &str, cmd: &str) -> String { format!("/d /c start \"\" \"{ps}\" -NoExit -NoProfile -Command \"{cmd}\"") }
 pub fn open_console(exe: &str, args: &[&str], mut env: HashMap<String, String>, cwd: &str) -> bool {
     if !args.iter().all(|a| a.chars().all(|c| c.is_ascii_lowercase() || c == '-') && !a.is_empty()) { return false; }
     env.insert("SW_CLAUDE".into(), exe.into());
     let ps = powershell().to_string_lossy().into_owned();
     let cmd = format!("& $env:SW_CLAUDE {}", args.join(" "));
     use std::os::windows::process::CommandExt;
-    std::process::Command::new(system32("cmd.exe")).args(["/d", "/c", "start", "\"\"", &ps, "-NoExit", "-NoProfile", "-Command", &cmd])
+    std::process::Command::new(system32("cmd.exe")).raw_arg(console_line(&ps, &cmd))
         .env_clear().envs(env).current_dir(if cwd.is_empty() { home() } else { cwd.to_string() }).creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok()
 }
@@ -295,5 +298,16 @@ pub async fn read_tail<R: tokio::io::AsyncRead + Unpin>(mut r: R, buf: std::sync
         let mut b = buf.lock().unwrap();
         b.push_str(&String::from_utf8_lossy(&chunk[..n]));
         if b.len() > max { let cut = b.len() - max; let cut = (cut..b.len()).find(|i| b.is_char_boundary(*i)).unwrap_or(b.len()); b.drain(..cut); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // cmd.exe selbst gibt die Zeile aus (echo statt start): Anführungszeichen müssen unverändert ankommen
+    #[test] fn console_quotes_reach_cmd() {
+        use std::os::windows::process::CommandExt;
+        let line = super::console_line("C:\\Windows\\ps.exe", "& $env:SW_CLAUDE auth login").replacen("start", "echo start", 1);
+        let o = std::process::Command::new("cmd.exe").raw_arg(line).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "start \"\" \"C:\\Windows\\ps.exe\" -NoExit -NoProfile -Command \"& $env:SW_CLAUDE auth login\"");
     }
 }

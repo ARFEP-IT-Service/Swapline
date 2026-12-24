@@ -105,6 +105,17 @@ if (!filter || 'server'.includes(filter)) { // Swapline Server (rust/swapline-se
   }
 }
 
+if (!filter || 'import'.includes(filter)) { // Chatliste aus der Electron-Version übernehmen (Swapline Desktop)
+  console.log('\nimport');
+  let results;
+  try { results = JSON.parse(spawnSync(process.execPath, [path.join(__dirname, 'electron-import-check.js')], { encoding: 'utf8', timeout: 30000 }).stdout); }
+  catch (e) { results = [{ name: 'Übernahme prüfen', ok: false, detail: e.message }]; }
+  for (const r of results) {
+    if (r.ok) passed++; else failed++;
+    console.log(`  ${r.ok ? '✓' : '✕'} ${r.name}${r.ok ? '' : '\n      ' + r.detail}`);
+  }
+}
+
 if (!filter || 'emoji'.includes(filter)) { // Smileys → Emojis (dieselben Fälle prüft EmojiTest in der Handy-App)
   console.log('\nemoji');
   const { emojify } = require(path.join(root, 'src', 'renderer', 'emoji.js'));

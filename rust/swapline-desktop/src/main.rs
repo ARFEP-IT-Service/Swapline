@@ -67,8 +67,12 @@ fn main() {
             init_js.push_str(&migrate::local_storage_script());
             let index = tauri::WebviewUrl::App("index.html".into());
             let mut wb = tauri::WebviewWindowBuilder::new(a, "main", index);
-            // Testprofile: eigener WebView2-Speicher (localStorage) im Datenordner des Profils, wie bei Electron
-            if cfg!(debug_assertions) && std::env::var("SWAPLINE_PROFILE").map(|p| !p.is_empty()).unwrap_or(false) { wb = wb.data_directory(store::data_dir().join("WebView2")); }
+            // Debug-Build: immer eigener WebView2-Speicher (localStorage) – nie der Ordner der installierten App. Testprofile im
+            // Datenordner des Profils, wie bei Electron
+            if cfg!(debug_assertions) {
+                let profile = std::env::var("SWAPLINE_PROFILE").map(|p| !p.is_empty()).unwrap_or(false);
+                wb = wb.data_directory(if profile { store::data_dir().join("WebView2") } else { std::env::temp_dir().join("swapline-dev-webview2") });
+            }
             let w = wb
                 .title("Swapline").inner_size(1280.0, 820.0).min_inner_size(900.0, 560.0)
                 .background_color(tauri::window::Color(0x0f, 0x11, 0x15, 0xff))

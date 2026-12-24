@@ -7,6 +7,15 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.27.3] – 2026-12-24
+
+- Behoben: **Nach dem Umstieg von 0.25 (Electron) fehlten Chats, oder es erschien ein alter Stand**, wenn im neuen Speicher
+  schon Daten lagen. Die Chatlisten werden jetzt zusammengeführt (der neuere Stand je Chat gewinnt) – auch nachträglich,
+  wenn 0.25 zuletzt benutzt wurde, und nach einer zwischenzeitlichen Rückkehr zu 0.25.
+- Behoben: **„Terminal öffnen“, „In Konsole anmelden“ und „Token erzeugen“** zeigten seit 0.26 „Windows kann `\\\\` nicht
+  finden“ statt des Fensters. Dieselbe Meldung kam beim Update aus 0.26.3 bis 0.27.1 – dort die neue Version einmal von
+  Hand installieren (`Swapline-Setup-0.27.3.exe`).
+
 ## [0.27.2] – 2026-12-23
 
 - Behoben: **Das eingebaute Update ab 0.26 lief nicht** – nach „Jetzt neu starten“ schloss sich Swapline, das
