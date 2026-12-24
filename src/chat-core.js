@@ -182,6 +182,31 @@ function slimMessage(m) {
   });
   return { ...m, message: { ...m.message, content } };
 }
+// Wie tail_transcript/tail_artifacts in rust/swapline-desktop/src/core.rs (dort auch die Beschreibung); Electron liest die ganze Datei
+function tailTranscript(file, turns, before) {
+  let buf; try { buf = fs.readFileSync(file); } catch { return { msgs: [], start: 0 }; }
+  const end = Number.isInteger(before) && before >= 0 ? Math.min(before, buf.length) : buf.length, msgs = [];
+  let stop = end, n = 0, start = null;
+  while (stop > 0) {
+    const from = stop < 2 ? 0 : buf.lastIndexOf(10, stop - 2) + 1, [m] = transcriptFromText(buf.toString('utf8', from, stop).trimEnd());
+    stop = from;
+    if (!m) continue;
+    if (start !== null) { if (m.uuid) return { msgs: msgs.reverse(), start, anchor: m.uuid }; continue; }
+    const prompt = isPrompt(m);
+    if (Array.isArray(m.message?.content)) m.message.content = m.message.content.filter(b => b?.type !== 'thinking' && b?.type !== 'redacted_thinking');
+    msgs.push(m); if (prompt) n++;
+    if (turns && ((prompt && (n >= turns || msgs.length >= 300 || end - from >= 6 << 20)) || msgs.length >= 1200 || end - from >= 48 << 20)) start = from;
+  }
+  return { msgs: msgs.reverse(), start: 0 };
+}
+function tailArtifacts(file, before) {
+  const tools = [], failed = new Set();
+  for (const m of tailTranscript(file, 0, before).msgs) for (const b of Array.isArray(m.message?.content) ? m.message.content : []) {
+    if (b?.type === 'tool_result' && b.is_error) failed.add(b.tool_use_id);
+    else if (b?.type === 'tool_use' && ['Write', 'Edit', 'MultiEdit'].includes(b.name) && /\.(html|htm|svg|md|markdown|mmd|mermaid)$/i.test(b.input?.file_path || '')) tools.push({ id: b.id, name: b.name, input: b.input });
+  }
+  return tools.filter(t => !failed.has(t.id));
+}
 function pageTranscript(all, turns, before) {
   const end = Number.isInteger(before) && before >= 0 && before <= all.length ? before : all.length;
   let start = end, n = 0;
@@ -374,5 +399,5 @@ function transferSession(src, dst) {
   return { ok: true, newer: !older };
 }
 
-module.exports = { transferSession, HELPER_AGENTS, same, claudeArgs, checkResponse, encodeCwd, readHead, readTail, listSessions, parseSessionHead, loadTranscript, transcriptFromText,
+module.exports = { tailTranscript, tailArtifacts, transferSession, HELPER_AGENTS, same, claudeArgs, checkResponse, encodeCwd, readHead, readTail, listSessions, parseSessionHead, loadTranscript, transcriptFromText,
   isPrompt, slimMessage, pageTranscript, IMAGE_MEDIA, validContent, readImage, readMedia, sniffImage, publicIp, fetchWebImage, IMAGE_EXT, IMAGE_MAX, serverImageScript, serverImageResult };

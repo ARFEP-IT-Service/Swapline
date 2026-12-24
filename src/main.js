@@ -99,7 +99,7 @@ function uiLang() {
 const TR = require('./renderer/i18n-tr.js');
 const tr = (de, en, tk) => { const l = uiLang(); return l === 'en' ? en : l === 'tr' ? (tk ?? (Object.prototype.hasOwnProperty.call(TR, de) ? TR[de] : en)) : de; };
 // Gemeinsam mit dem Server-Dienst (server/): Nachrichten und Antworten prüfen, Startparameter, Verlauf lesen
-const { transferSession, validContent, IMAGE_MEDIA, claudeArgs, checkResponse, encodeCwd, readHead, parseSessionHead, listSessions, loadTranscript, transcriptFromText, pageTranscript, readImage, readMedia, fetchWebImage, IMAGE_EXT, serverImageScript, serverImageResult } = require('./chat-core');
+const { tailTranscript, tailArtifacts, transferSession, validContent, IMAGE_MEDIA, claudeArgs, checkResponse, encodeCwd, readHead, parseSessionHead, listSessions, loadTranscript, transcriptFromText, pageTranscript, readImage, readMedia, fetchWebImage, IMAGE_EXT, serverImageScript, serverImageResult } = require('./chat-core');
 const listHistory = (profile, limit = 200) => listSessions(path.join(profile.configDir, 'projects'), tr('(ohne Titel)', '(untitled)'), limit);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isModel = v => v === '' || (typeof v === 'string' && /^[a-z0-9][a-z0-9.\-[\]]{0,63}$/i.test(v));
@@ -770,13 +770,14 @@ handle('history:list', (_e, profileId) => {
 // turns (1–50): Verlauf in Seiten – nur die letzten `turns` eigenen Nachrichten samt Antworten, ältere mit before=<start>
 // nachladen. Antwort dann { msgs, start, total } statt der ganzen Liste (für Geräte über Fernzugriff: große Chats mit
 // Bildern und langen Ausgaben brauchten über Mobilfunk sonst Minuten).
-handle('history:loadSession', (_e, { profileId, sessionId, cwd, turns, before } = {}) => {
+handle('history:loadSession', (_e, { profileId, sessionId, cwd, turns, before, tail, artifacts } = {}) => {
   const p = profileById(profileId);
   const paged = Number.isInteger(turns) && turns >= 1 && turns <= 50;
   const empty = paged ? { msgs: [], start: 0, total: 0 } : [];
   if (!p) return empty;
   const file = findSessionFile(p, sessionId, cwd);
   if (!file) { if (sessionId && !UUID_RE.test(String(sessionId))) logError('history:loadSession abgelehnt: ungültige Session-ID'); return empty; }
+  if (tail === true && !_e?.remote) return artifacts === true ? tailArtifacts(file, before) : tailTranscript(file, paged ? turns : 0, before);
   const all = loadTranscript(file);
   return paged ? pageTranscript(all, turns, before) : all;
 });

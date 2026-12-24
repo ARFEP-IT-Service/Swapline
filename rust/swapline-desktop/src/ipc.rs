@@ -208,6 +208,11 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
                 if a0["sessionId"].is_string() && !crate::folders::is_uuid(&a0["sessionId"]) { log("history:loadSession abgelehnt: ungültige Session-ID"); }
                 return Ok(empty);
             };
+            if local && a0["tail"] == json!(true) { // Chats dieses PCs: vom Ende der Datei her (before = Stelle in der Datei)
+                let at = a0["before"].as_u64();
+                if a0["artifacts"] == json!(true) { return Ok(blocking(Box::new(move || crate::core::tail_artifacts(&f, at.unwrap_or(0)))).await); }
+                return Ok(blocking(Box::new(move || crate::core::tail_transcript(&f, turns.map(|t| t as usize), at))).await);
+            }
             let before = a0["before"].as_i64();
             blocking(Box::new(move || { let all = crate::core::load_transcript(&f); match turns { Some(t) => crate::core::page_transcript(&all, t as usize, before), None => json!(all) } })).await
         }

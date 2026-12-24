@@ -177,32 +177,105 @@ pub fn load_transcript(file: &Path) -> Vec<Value> {
     let Ok(bytes) = std::fs::read(file) else { return vec![] };
     transcript_from_text(&String::from_utf8_lossy(&bytes))
 }
-pub fn transcript_from_text(text: &str) -> Vec<Value> {
-    let mut out = Vec::new();
-    for line in text.split('\n') {
-        if !line.starts_with('{') { continue; }
-        let Ok(o) = serde_json::from_str::<Value>(line) else { continue };
-        let t = o.get("type").and_then(|x| x.as_str()).unwrap_or("");
-        let flag = |k: &str| o.get(k).map(|v| !matches!(v, Value::Null | Value::Bool(false))).unwrap_or(false);
-        if (t == "user" || t == "assistant") && o.get("message").map(|m| !m.is_null()).unwrap_or(false) && !flag("isSidechain") && !flag("isMeta") {
-            let mut m = Map::new();
-            m.insert("type".into(), json!(t));
-            m.insert("message".into(), o["message"].clone());
-            if let Some(ts) = o.get("timestamp") { m.insert("timestamp".into(), ts.clone()); }
-            if let Some(u) = o.get("uuid").filter(|u| u.is_string()) { m.insert("uuid".into(), u.clone()); }
-            m.insert("fromHistory".into(), json!(true));
-            out.push(Value::Object(m));
-        } else if t == "system" && o.get("subtype").and_then(|x| x.as_str()) == Some("away_summary") && o.get("content").map(|c| c.is_string()).unwrap_or(false) {
-            let mut m = Map::new();
-            m.insert("type".into(), json!("system"));
-            m.insert("subtype".into(), json!("away_summary"));
-            m.insert("content".into(), o["content"].clone());
-            if let Some(ts) = o.get("timestamp") { m.insert("timestamp".into(), ts.clone()); }
-            m.insert("fromHistory".into(), json!(true));
-            out.push(Value::Object(m));
+pub fn transcript_from_text(text: &str) -> Vec<Value> { text.split('\n').filter_map(transcript_line).collect() }
+fn transcript_line(line: &str) -> Option<Value> {
+    if !line.starts_with('{') { return None; }
+    let mut o = serde_json::from_str::<Value>(line).ok()?;
+    let t = o.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let flag = |k: &str| o.get(k).map(|v| !matches!(v, Value::Null | Value::Bool(false))).unwrap_or(false);
+    let mut m = Map::new();
+    if (t == "user" || t == "assistant") && o.get("message").map(|m| !m.is_null()).unwrap_or(false) && !flag("isSidechain") && !flag("isMeta") {
+        m.insert("type".into(), json!(t));
+        m.insert("message".into(), o["message"].take());
+        if let Some(ts) = o.get("timestamp") { m.insert("timestamp".into(), ts.clone()); }
+        if let Some(u) = o.get("uuid").filter(|u| u.is_string()) { m.insert("uuid".into(), u.clone()); }
+    } else if t == "system" && o.get("subtype").and_then(|x| x.as_str()) == Some("away_summary") && o.get("content").map(|c| c.is_string()).unwrap_or(false) {
+        m.insert("type".into(), json!("system"));
+        m.insert("subtype".into(), json!("away_summary"));
+        m.insert("content".into(), o["content"].take());
+        if let Some(ts) = o.get("timestamp") { m.insert("timestamp".into(), ts.clone()); }
+    } else { return None; }
+    m.insert("fromHistory".into(), json!(true));
+    Some(Value::Object(m))
+}
+
+// ---------- Ende eines Verlaufs lesen (Chats dieses PCs) ----------
+// Sitzungsdateien werden über 100 MB groß. Deshalb vom Ende her nur so viel lesen, wie die Ansicht braucht: die letzten
+// `turns` eigenen Nachrichten, bei langen Abschnitten weniger. „start“ ist die Stelle in der Datei (Byte), vor der die nächste
+// Seite endet, „anchor“ die uuid der Nachricht davor (für „Bearbeiten“). Nachrichten bleiben ungekürzt, nur Denkblöcke fehlen.
+const TAIL_MSGS: usize = 300; // ab hier endet die Seite bei der nächsten eigenen Nachricht
+const TAIL_BYTES: u64 = 6 << 20;
+const TAIL_CHUNK: u64 = 1 << 20;
+pub fn tail_transcript(file: &Path, turns: Option<usize>, before: Option<u64>) -> Value {
+    use std::io::{Read, Seek, SeekFrom};
+    let empty = || json!({ "msgs": [], "start": 0 });
+    let Ok(mut f) = std::fs::File::open(file) else { return empty() };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let end = before.unwrap_or(len).min(len);
+    let (mut pos, mut rest, mut n) = (end, Vec::<u8>::new(), 0);
+    let mut msgs: Vec<Value> = Vec::new();
+    let mut start: Option<u64> = None; // gesetzt: Seite ist voll, nur noch die Nachricht davor suchen
+    while pos > 0 {
+        let size = pos.min(TAIL_CHUNK);
+        pos -= size;
+        let mut data = vec![0u8; size as usize];
+        if f.seek(SeekFrom::Start(pos)).and_then(|_| f.read_exact(&mut data)).is_err() { return empty(); }
+        data.append(&mut rest);
+        // angefangene erste Zeile mit dem nächsten Stück lesen
+        let first = if pos == 0 { 0 } else { match data.iter().position(|&b| b == b'\n') { Some(i) => i + 1, None => { rest = data; continue; } } };
+        let mut stop = data.len();
+        while stop > first {
+            let from = data[first..stop - 1].iter().rposition(|&b| b == b'\n').map(|i| first + i + 1).unwrap_or(first);
+            let msg = transcript_line(String::from_utf8_lossy(&data[from..stop]).trim_end());
+            stop = from;
+            let Some(mut m) = msg else { continue };
+            if let Some(s) = start {
+                if m["uuid"].is_string() { msgs.reverse(); return json!({ "msgs": msgs, "start": s, "anchor": m["uuid"] }); }
+                continue;
+            }
+            let prompt = is_prompt(&m);
+            if let Some(Value::Array(c)) = m.pointer_mut("/message/content") { c.retain(|b| !matches!(b.get("type").and_then(|t| t.as_str()), Some("thinking") | Some("redacted_thinking"))); }
+            msgs.push(m);
+            if prompt { n += 1; }
+            let (at, read) = (pos + from as u64, end - pos - from as u64);
+            if let Some(max) = turns { if (prompt && (n >= max || msgs.len() >= TAIL_MSGS || read >= TAIL_BYTES)) || msgs.len() >= TAIL_MSGS * 4 || read >= TAIL_BYTES * 8 { start = Some(at); } }
+        }
+        data.truncate(first);
+        rest = data;
+    }
+    msgs.reverse();
+    json!({ "msgs": msgs, "start": 0 }) // davor steht nichts mehr
+}
+// Dateien, die Claude vor der Stelle `before` geschrieben oder geändert hat (für die Artefakte), ohne fehlgeschlagene Aufrufe
+pub fn tail_artifacts(file: &Path, before: u64) -> Value {
+    use std::io::{BufRead, Read};
+    let Ok(f) = std::fs::File::open(file) else { return json!([]) };
+    let (mut r, mut line) = (std::io::BufReader::with_capacity(1 << 20, f.take(before)), Vec::new());
+    let mut tools: Vec<Value> = Vec::new();
+    let mut failed = std::collections::HashSet::new();
+    let mut size = 0;
+    loop {
+        line.clear();
+        if !matches!(r.read_until(b'\n', &mut line), Ok(n) if n > 0) { break; }
+        let text = String::from_utf8_lossy(&line);
+        let writes = ["\"name\":\"Write\"", "\"name\":\"Edit\"", "\"name\":\"MultiEdit\""].iter().any(|k| text.contains(k));
+        if !writes && !text.contains("\"is_error\":true") { continue; }
+        let Some(m) = transcript_line(text.trim_end()) else { continue };
+        for b in m.pointer("/message/content").and_then(|c| c.as_array()).into_iter().flatten() {
+            match b["type"].as_str() {
+                Some("tool_result") if b["is_error"] == json!(true) => { if let Some(i) = b["tool_use_id"].as_str() { failed.insert(i.to_string()); } }
+                Some("tool_use") if matches!(b["name"].as_str(), Some("Write" | "Edit" | "MultiEdit")) => {
+                    let ext = b["input"]["file_path"].as_str().and_then(|p| p.rsplit_once('.')).map(|x| x.1.to_ascii_lowercase()).unwrap_or_default();
+                    if !matches!(ext.as_str(), "html" | "htm" | "svg" | "md" | "markdown" | "mmd" | "mermaid") || size > 32 << 20 { continue; }
+                    size += line.len();
+                    tools.push(json!({ "id": b["id"], "name": b["name"], "input": b["input"] }));
+                }
+                _ => {}
+            }
         }
     }
-    out
+    tools.retain(|t| !t["id"].as_str().is_some_and(|i| failed.contains(i)));
+    json!(tools)
 }
 
 // ---------- Verlauf in Seiten ----------
@@ -461,6 +534,51 @@ pub fn read_media(file: &Value, cwd: &str, roots: &[String]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore] // Messung mit einer echten Datei: SWAPLINE_TAIL_FILE=… cargo test --release tail_speed -- --ignored --nocapture
+    fn tail_speed() {
+        let f = std::path::PathBuf::from(std::env::var("SWAPLINE_TAIL_FILE").unwrap());
+        let time = |n: &str, g: &dyn Fn() -> (usize, usize)| { let t = std::time::Instant::now(); let (c, b) = g(); println!("{n}: {} ms, {c} Einträge, {} KB", t.elapsed().as_millis(), b / 1024); };
+        let size = |v: &Value| v.to_string().len();
+        let at = tail_transcript(&f, Some(10), None)["start"].as_u64().unwrap();
+        time("alles", &|| { let v = json!(load_transcript(&f)); (v.as_array().unwrap().len(), size(&v)) });
+        time("letzte Seite", &|| { let v = tail_transcript(&f, Some(10), None); (v["msgs"].as_array().unwrap().len(), size(&v)) });
+        time("Seite davor", &|| { let v = tail_transcript(&f, Some(20), Some(at)); (v["msgs"].as_array().unwrap().len(), size(&v)) });
+        time("Artefakte", &|| { let v = tail_artifacts(&f, at); (v.as_array().unwrap().len(), size(&v)) });
+    }
+    #[test]
+    fn tail_pages_join_without_gaps() {
+        let f = std::env::temp_dir().join(format!("swapline-tail-{}.jsonl", crate::util::random_hex(6)));
+        let mut text = String::from("{\"type\":\"summary\"}\n");
+        for i in 0..40 {
+            let big = if i == 20 { "ä".repeat(1_500_000) } else { "ä".repeat(3000) }; // eine Zeile länger als ein Lesestück
+            text += &format!("{}\n", json!({ "type": "user", "uuid": format!("u{i}"), "message": { "content": format!("Frage {i}") } }));
+            text += &format!("{}\n", json!({ "type": "assistant", "uuid": format!("a{i}"), "message": { "content": [{ "type": "thinking", "thinking": "x" }, { "type": "text", "text": big }, { "type": "tool_use", "id": format!("t{i}"), "name": "Write", "input": { "file_path": "C:/x/a.html", "content": i.to_string() } }] } }));
+            text += &format!("{}\n", json!({ "type": "user", "uuid": format!("r{i}"), "message": { "content": [{ "type": "tool_result", "tool_use_id": format!("t{i}"), "is_error": i == 3, "content": "ok" }] } }));
+        }
+        text += "{\"type\":\"user\",\"mess"; // gerade halb geschrieben
+        std::fs::write(&f, &text).unwrap();
+        let (mut all, mut before, mut pages) = (Vec::new(), None, 0);
+        loop {
+            let p = tail_transcript(&f, Some(7), before);
+            let m = p["msgs"].as_array().unwrap().clone();
+            let start = p["start"].as_u64().unwrap();
+            assert!(is_prompt(&m[0]));
+            let first: usize = m[0]["uuid"].as_str().unwrap()[1..].parse().unwrap();
+            assert!(if start > 0 { p["anchor"] == json!(format!("r{}", first - 1)) } else { first == 0 });
+            all.splice(0..0, m); pages += 1;
+            if start == 0 { break; }
+            before = Some(start);
+        }
+        let mut whole = load_transcript(&f);
+        for m in &mut whole { if let Some(Value::Array(c)) = m.pointer_mut("/message/content") { c.retain(|b| b["type"] != "thinking"); } }
+        assert!(pages == 6 && all == whole && all.len() == 120);
+        assert!(tail_transcript(&f, None, None)["msgs"].as_array().unwrap().len() == 120);
+        let cut = tail_transcript(&f, Some(7), None)["start"].as_u64().unwrap();
+        assert!(tail_artifacts(&f, cut).as_array().unwrap().len() == 32); // 33 davor, einer fehlgeschlagen
+        std::fs::remove_file(&f).unwrap();
+        assert!(tail_transcript(&f, Some(7), None)["start"] == 0);
+    }
     #[test] fn args_like_pc() {
         let t = Tab { id: "abcdef".into(), session_id: Some("s".into()), resume_at: Some("u".into()), permission_mode: "bypassPermissions".into(), effort: "high".into(), ..Default::default() };
         let a = claude_args(&t, false, false).join(" ");

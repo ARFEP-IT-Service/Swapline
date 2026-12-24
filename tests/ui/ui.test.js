@@ -443,6 +443,19 @@
   check('Verlauf öffnet den Chat aus dem angezeigten Konto', mine !== foreign && mine?.profileId === acc && mine.sessionId === SID && store.activeProfileId === acc);
   await resumeFromHistory({ sessionId: SID, title: 'Aktuell', cwd: '', mtime: 1 });
   check('Verlauf: offener Chat desselben Kontos wird nicht doppelt geöffnet', currentTab() === mine && tabs.filter(x => x.sessionId === SID).length === 2);
+  // Chat öffnen: sofort sichtbar, Verlauf kommt danach (vom Ende der Datei, älteres beim Hochscrollen)
+  const tl = makeTab({ title: 'Langer Chat', sessionId: '55555555-5555-4555-8555-555555555555', cwd: WORK, loaded: false }); tabs.push(tl);
+  const opening = openTab(tl.id), now = [$('#ch-title').textContent, !!$('#messages .hist-load'), currentTab() === tl].join();
+  tl.items.push({ kind: 'me', text: 'Schon getippt', time: Date.now() }); openTab(tl.id); await opening; await sleep(50);
+  const me = () => tl.items.filter(x => x.kind === 'me').map(x => x.text);
+  check('Chat öffnet sofort und lädt danach', now === 'Langer Chat,true,true' && !$('#messages .hist-load') && !tl.loading, now);
+  check('Zuerst nur die letzten Nachrichten, neue bleiben dahinter', me().length === 11 && me()[0] === 'Frage 21' && me().at(-1) === 'Schon getippt' && tl.olderFrom > 0 && !!$('#messages .older'), me().join());
+  check('Bearbeiten: erste geladene Nachricht kennt die davor', tl.items.find(x => x.kind === 'me').anchor === '00000000-0000-4000-8000-000000000020');
+  await until(() => tl.artOld, 3000);
+  check('Artefakte aus dem älteren Teil sind da, mit allen Versionen', artifactsOf(tl).length === 1 && artifactsOf(tl)[0].versions.map(v => v.text).join() === '<b>1</b>,<b>2</b>', JSON.stringify(artifactsOf(tl).map(a => a.versions.map(v => v.text))));
+  const anchor0 = tl.lastUuid; await loadOlder(tl);
+  check('Ältere Nachrichten: lückenlos davor, keine doppelt, Artefakt bleibt gleich', me().length === 31 && me()[0] === 'Frage 1' && new Set(me()).size === 31 && tl.olderFrom === null && artifactsOf(tl)[0].versions.length === 2 && tl.lastUuid === anchor0, me().length + ' ' + tl.olderFrom);
+  tabs.splice(tabs.indexOf(tl), 1); await openTab(mine.id);
   // Rückfragen in der App statt Windows-Fenster
   const pressA = (k, o) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));
   const askIt = async f => { const p = ask('Kopf?\n\nErklärung', 'Mach es'); await sleep(20); const open = !!$('#ask'); await f(); return [open, await p, !$('#ask')].join(); };

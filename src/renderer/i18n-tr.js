@@ -898,6 +898,7 @@ const TR = {
   'Nicht zwischen Firmen- und Privatkonten übertragen.': 'İş ve kişisel hesaplar arasında aktarmayın.',
   'Löschen': 'Sil',
   'Claude arbeitet noch in {n} Chats (Antwort oder Hintergrund-Aufgabe).': 'Claude hâlâ {n} sohbette çalışıyor (yanıt veya arka plan görevi).',
+  'Verlauf konnte nicht geladen werden': 'Geçmiş yüklenemedi',
   'Hütte': 'Kulübe',
   'Licht an oder aus': 'Işığı aç veya kapat',
 };

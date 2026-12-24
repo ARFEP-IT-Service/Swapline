@@ -241,6 +241,15 @@ for (const file of files) {
       { id: 'fedcba9876543210', name: 'Alter Laptop', createdAt: 2, allowBypass: false, keyEnc: 'x' }],
       relay: { enabled: true, address: 'relay.example', port: 47821, secretEnc: 'x', hostId: '00112233aabbccdd', dialKeyEnc: 'x' } } } : {}),
   }));
+  // Langer Chat (30 Fragen) mit einem Artefakt in zwei Fassungen im älteren Teil
+  if (name === 'ui') { const d = path.join(configDir, 'projects', work.replace(/[^a-zA-Z0-9]/g, '-')), id = n => '00000000-0000-4000-8000-0000000000' + String(n).padStart(2, '0'), L = [];
+    fs.mkdirSync(d, { recursive: true });
+    for (let i = 1; i <= 30; i++) {
+      const tool = i === 2 ? { name: 'Write', input: { file_path: work + '\\artifacts\\alt.html', content: '<b>1</b>' } } : i === 5 ? { name: 'Edit', input: { file_path: work + '\\artifacts\\alt.html', old_string: '1', new_string: '2' } } : null;
+      L.push({ type: 'user', uuid: 'u' + i, cwd: work, message: { role: 'user', content: 'Frage ' + i } }, { type: 'assistant', uuid: tool ? 'a' + i : id(i), message: { role: 'assistant', content: [{ type: 'text', text: 'Antwort ' + i }, ...(tool ? [{ type: 'tool_use', id: 'w' + i, ...tool }] : [])] } });
+      if (tool) L.push({ type: 'user', uuid: id(i), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w' + i, content: 'ok' }] } });
+    }
+    fs.writeFileSync(path.join(d, '55555555-5555-4555-8555-555555555555.jsonl'), L.map(x => JSON.stringify(x)).join('\n') + '\n'); }
   // kleines Bild außerhalb des App-Ordners: die Oberfläche darf es nicht laden
   fs.writeFileSync(path.join(work, 'skript.bat'), '@echo off\r\n'); // Dateivorschau: darf nur im Explorer gezeigt, nie geöffnet werden
   // Dateien aus Antworten direkt zeigen: Markdown, Video/Ton (nur Kopf, Inhalt passt zur Endung), PDF, JSON, falsches Video

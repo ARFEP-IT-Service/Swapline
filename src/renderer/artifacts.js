@@ -25,9 +25,10 @@ const artTool = it => it?.kind === 'tool' && ['Write', 'Edit', 'MultiEdit'].incl
 const artCache = new WeakMap();
 function artifactsOf(t) {
   const c = artCache.get(t);
-  if (c && c.n === t.items.length && c.first === t.items[0]) return c.list;
-  const map = new Map();
-  for (const it of t.items) {
+  if (c && c.n === t.items.length && c.first === t.items[0] && c.old === t.artOld) return c.list;
+  const map = new Map(), here = t.artOld && new Set(t.items.map(it => it.id)); // artOld: aus dem noch nicht geladenen Teil
+  const items = t.artOld ? [...t.artOld.filter(it => !here.has(it.id)), ...t.items] : t.items;
+  for (const it of items) {
     if (!artTool(it) || it.result == null || it.isError) continue;
     const key = artKey(it.input.file_path);
     let a = map.get(key), text = null;
@@ -42,10 +43,10 @@ function artifactsOf(t) {
     if (text == null || text.length > ART_MAX) continue;
     if (!a) map.set(key, a = { key, file: String(it.input.file_path), name: String(it.input.file_path).split(/[\\/]/).pop(), kind: artKind(it.input.file_path), versions: [] });
     a.versions.push({ text, it });
-    a.at = t.items.indexOf(it);
+    a.at = items.indexOf(it);
   }
   const list = [...map.values()].sort((a, b) => b.at - a.at); // zuletzt geändertes zuerst
-  artCache.set(t, { n: t.items.length, first: t.items[0], list });
+  artCache.set(t, { n: t.items.length, first: t.items[0], old: t.artOld, list });
   return list;
 }
 

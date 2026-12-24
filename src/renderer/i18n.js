@@ -894,6 +894,7 @@ const EN = {
   'Claude arbeitet noch in 1 Chat (Antwort oder Hintergrund-Aufgabe).': 'Claude is still working in 1 chat (reply or background task).',
   'Claude arbeitet noch in {n} Chats (Antwort oder Hintergrund-Aufgabe).': 'Claude is still working in {n} chats (reply or background task).',
   'Beim Schließen wird die laufende Antwort abgebrochen. Bisherige Änderungen und der Verlauf bleiben erhalten – danach kannst du den Chat mit „mach weiter“ fortsetzen.': 'Closing cancels the current reply. Changes so far and the history are kept – afterwards you can continue the chat with “continue”.',
+  'Verlauf konnte nicht geladen werden': 'Could not load the history',
   'Hütte': 'Cabin',
   'Licht an oder aus': 'Light on or off',
 };

@@ -1276,18 +1276,50 @@ function reopenTab(t, at, show) {
 }
 
 const HISTORY_TURNS = 3, OLDER_TURNS = 5;
+// Chats dieses PCs: vom Ende der Sitzungsdatei her, ungekürzt; die eines Haupt-PCs gekürzt (über Fernzugriff dauerte der ganze
+// Verlauf großer Chats sonst Minuten). Ältere Nachrichten kommen beim Hochscrollen
+const pageArgs = (t, older) => ({ profileId: t.profileId, sessionId: (older && t.olderSid) || t.sessionId, cwd: t.cwd, ...(t.host ? { turns: older ? OLDER_TURNS : HISTORY_TURNS } : { turns: older ? 20 : 10, tail: true }), ...(older ? { before: t.olderFrom } : {}) });
+// Verlauf in einen Chat einlesen; bereits angezeigte Nachrichten bleiben dahinter stehen
+function ingestPage(t, r) {
+  const shown = t.items, last = t.lastUuid;
+  t.items = []; t.lastUuid = r.anchor || null; // Nachricht vor dieser Seite: dort setzt „Bearbeiten“ an
+  for (const m of r.msgs) ingest(t, m, true);
+  if (last) t.lastUuid = last;
+  t.olderFrom = r.start > 0 ? r.start : null;
+  return shown;
+}
+// Der Chat ist schon offen und zeigt „Verlauf wird geladen“
+const loadHistory = t => (t.histBusy ||= readHistory(t).finally(() => { t.histBusy = null; })); // zweimal geöffnet: nur einmal laden
+async function readHistory(t) {
+  await attachMirror(t);
+  if (!t.loading) return;
+  const sid = t.sessionId, res = await tapi(t).history.loadSession(pageArgs(t)).catch(() => null);
+  t.loading = false;
+  if (!res) { t.loaded = false; toast(_('Verlauf konnte nicht geladen werden')); rerenderTab(t); return; } // erneutes Öffnen versucht es wieder
+  const r = Array.isArray(res) ? { msgs: res, start: 0 } : { ...res, msgs: Array.isArray(res.msgs) ? res.msgs : [] };
+  const live = ingestPage(t, r);
+  t.olderSid = sid;
+  if (r.msgs.length) t.items.push({ kind: 'sys', text: _('Bisheriger Verlauf – ab hier geht es weiter') });
+  t.items.push(...live);
+  if (tabs.includes(t)) { renderList(); rerenderTab(t); }
+  if (t.olderFrom != null && !t.host) loadOldArtifacts(t);
+}
+// Artefakte aus dem noch nicht geladenen Teil des Verlaufs (nur die Schreib-Aufrufe)
+async function loadOldArtifacts(t) {
+  const list = await api.history.loadSession({ ...pageArgs(t, true), artifacts: true }).catch(() => null);
+  if (!Array.isArray(list) || !list.length || !tabs.includes(t)) return;
+  t.artOld = list.map(x => ({ kind: 'tool', id: x.id, name: x.name, input: x.input, result: '' }));
+  if (shownInPane(t.id)) rerenderTab(t);
+}
 // Ältere Nachrichten eines Haupt-PC-Chats vor die angezeigten setzen; die Ansicht bleibt an derselben Stelle
 async function loadOlder(t) {
   if (t.olderFrom == null || t.loadingOlder) return;
   t.loadingOlder = true; renderMessages(null);
-  const r = await tapi(t).history.loadSession({ profileId: t.profileId, sessionId: t.sessionId, cwd: t.cwd, turns: OLDER_TURNS, before: t.olderFrom }).catch(() => null);
+  const r = await tapi(t).history.loadSession(pageArgs(t, true)).catch(() => null);
   t.loadingOlder = false;
   if (!r || !Array.isArray(r.msgs)) { toast(_('Ältere Nachrichten konnten nicht geladen werden')); renderMessages(null); return; }
   const box = $('#messages'), fromBottom = box.scrollHeight - box.scrollTop;
-  const shown = t.items; t.items = [];
-  for (const m of r.msgs) ingest(t, m, true);
-  t.items.push(...shown);
-  t.olderFrom = r.start > 0 ? r.start : null;
+  const shown = ingestPage(t, r); t.items.push(...shown);
   if (t.id === activeTabId) renderMessages(fromBottom);
 }
 
@@ -1299,30 +1331,18 @@ async function openTab(id, show = true) {
   activeTabId = id;
   const t = currentTab();
   if (t) { lastOpened.all = t.id; if (t.projectId) lastOpened[t.projectId] = t.id; }
-  if (t) {
-    if (show) t.unread = false;
-    await attachMirror(t);
-    if (!t.loaded && (!t.host || hostConnected(t.host))) {
-      t.loaded = true;
-      // Chats eines Haupt-PCs: nur die letzten Nachrichten, ältere über „Ältere Nachrichten laden“ (über Fernzugriff
-      // dauerte der ganze Verlauf großer Chats sonst Minuten)
-      const r = await tapi(t).history.loadSession({ profileId: t.profileId, sessionId: t.sessionId, cwd: t.cwd, ...(t.host ? { turns: HISTORY_TURNS } : {}) });
-      const msgs = Array.isArray(r) ? r : Array.isArray(r?.msgs) ? r.msgs : [];
-      t.olderFrom = !Array.isArray(r) && r?.start > 0 ? r.start : null;
-      const live = t.items; t.items = [];
-      for (const m of msgs) ingest(t, m, true);
-      if (msgs.length) t.items.push({ kind: 'sys', text: _('Bisheriger Verlauf – ab hier geht es weiter') });
-      t.items.push(...live);
-    }
-  }
+  if (t && show) t.unread = false;
+  if (t && !t.loaded && (!t.host || hostConnected(t.host))) { t.loaded = true; t.loading = !!t.sessionId || !!t.host; }
+  // zuerst zeigen, dann laden
+  saveTabs(); renderList(); renderChat();
+  if (show) $('#input').focus({ preventScroll: true });
   // Die Kontoleiste zeigt immer das Konto des offenen Chats
   if (t && !t.host && t.profileId !== store.activeProfileId && profileOf(t)) {
     store = await api.profiles.setActive(t.profileId);
     historyCache = {};
     renderRail(); renderUsage();
   }
-  saveTabs(); renderList(); renderChat();
-  if (show) $('#input').focus({ preventScroll: true });
+  if (t) await loadHistory(t);
 }
 
 function setSeg() { document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('active', b.dataset.view === view)); }
@@ -1389,6 +1409,7 @@ function renderMessages(keepFromBottom) {
   const wrap = el('div', { class: 'msg-wrap' });
   if (t.olderFrom != null) wrap.append(el('div', { class: 'older' }, el('button', { class: 'ghost', disabled: !!t.loadingOlder, onclick: () => loadOlder(t) },
     t.loadingOlder ? _('Lade …') : '↑ ' + _('Ältere Nachrichten laden'))));
+  if (t.loading) wrap.append(el('div', { class: 'hist-load', role: 'status' }, el('span', { class: 'spinner' }), _('Verlauf wird geladen …')));
   const mode = toolView();
   for (const it of t.items) {
     if (it.kind === 'tool' && mode === 'hidden' && !showsArt(t, it)) { it.el = null; continue; }
@@ -2580,6 +2601,13 @@ function chatMarkdown(t) {
 async function exportChat(t = currentTab()) {
   if (!t) return;
   // Chats eines Haupt-PCs: erst den ganzen Verlauf holen
+  if (t.olderFrom != null && !t.host) { // alles auf einmal, ohne es anzuzeigen
+    const { turns, ...rest } = pageArgs(t, true), r = await api.history.loadSession(rest).catch(() => null);
+    if (!r) return toast(_('Ältere Nachrichten konnten nicht geladen werden'));
+    const all = { ...t, id: uid(), items: [], tasks: {} };
+    for (const m of r.msgs) ingest(all, m, true);
+    t = { ...t, items: [...all.items, ...t.items], olderFrom: null };
+  }
   for (let i = 0; i < 200 && t.olderFrom != null; i++) { const before = t.olderFrom; await loadOlder(t); if (t.olderFrom === before) break; }
   const r = await api.exportChat({ name: t.title || 'Chat', content: chatMarkdown(t) });
   if (r?.ok) toast(_('Gespeichert: {p}', { p: r.path })); else if (r?.error) toast(r.error);

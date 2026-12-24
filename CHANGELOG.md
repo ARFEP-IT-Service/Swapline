@@ -7,6 +7,12 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.33.1] – 2026-12-25
+
+- Behoben: **Lange Chats öffnen sofort.** Der Chat erscheint gleich, geladen werden zuerst die letzten Nachrichten; ältere kommen
+  beim Hochscrollen dazu. Vorher las Swapline erst den ganzen Verlauf (bei 140 MB rund 4 Sekunden).
+- Artefakte aus dem älteren Teil sind trotzdem gleich da, und der Export enthält weiterhin den ganzen Chat.
+
 ## [0.33.0] – 2026-12-25
 
 - Neu: **Rückfragen erscheinen in Swapline** statt als Windows-Fenster: Chat in ein anderes Konto übertragen, schließen während
