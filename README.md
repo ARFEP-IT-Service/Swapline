@@ -14,23 +14,24 @@ by **ARFEP IT-Service**, Göttingen – https://arfep.de
 
 ## Funktionen
 
-- **Projekte:** Leiste links mit „Allgemein“ (🌐) und eigenen Projekten, auf Wunsch in Ordnern gruppiert (auf-/zuklappbar); Chats per Ziehen oder Rechtsklick zuordnen, optional mit Projektordner.
-- **Konten wechseln:** über das Profil links unten oder `Strg+1…9`. Jedes Konto hat einen eigenen Konfigurationsordner (`~/.claude-profiles/<konto>`), angemeldet wird einmalig.
+- **Projekte:** oben über **Projekte** mit Suche, auf Wunsch in Gruppen, wichtige oben angeheftet; mit eigenem Bild, Symbol oder Initialen. Chats per Ziehen oder Rechtsklick zuordnen, optional mit Projektordner.
+- **Alle Chats** nach „Wartet auf dich“, „Arbeitet“ und „Fertig“ sortiert, mit Filtern, als Liste oder nach Ordnern.
+- **Konten wechseln:** über das Konto unten links oder `Strg+1…9`. Jedes Konto hat einen eigenen Konfigurationsordner (`~/.claude-profiles/<konto>`), angemeldet wird einmalig.
 - **Chat mit anderem Konto fortsetzen:** Konto im Chat wechseln, der Verlauf wird nach Rückfrage übernommen (siehe [Daten und Anmeldung](#daten-und-anmeldung)).
 - **Mehrere Chats gleichzeitig**, auch mit verschiedenen Konten und Ordnern; Ungelesen- und „arbeitet“-Anzeige.
 - **Verlauf:** alle bisherigen Claude-Code-Sitzungen des Kontos (auch aus dem Terminal), nach Datum gruppiert, durchsuchbar und fortsetzbar.
-- **Nutzung:** 5-Stunden- und Wochenlimit des Abos mit Reset-Zeit, geschätzter API-Gegenwert pro Tag – beides aus der Ausgabe von Claude Code.
+- **Nutzung:** 5-Stunden- und Wochenlimit des aktiven Kontos immer unten links, ein Klick zeigt alle Konten mit Reset-Zeit; bei normaler Anmeldung frischt sich die Anzeige von selbst auf. Dazu ein geschätzter API-Gegenwert pro Tag – beides aus der Ausgabe von Claude Code.
 - **Chat-Einstellungen** in einem Menü oben rechts: Konto, Modell, Aufwand, Berechtigungen (Nachfragen, Änderungen erlauben, Nur planen, Alles erlauben).
 - **Rückfragen als Karten:** Erlauben / Immer erlauben / Ablehnen, Fragen von Claude mit Antwortmöglichkeiten, Plan-Modus mit „Plan annehmen / Überarbeiten / Ablehnen“.
 - **Eingabe wie im Terminal:** /-Befehle mit Auswahlliste (Befehle und Skills des Kontos), Eingabe-Verlauf mit ↑/↓, Bilder und Dateien per Büroklammer, Strg+V oder Ziehen.
 - **„!“-Befehle:** „!git status“ im Eingabefeld führt den Befehl direkt im Ordner des Chats aus (wie in der Claude CLI); Claude sieht die Ausgabe mit der nächsten Nachricht. „/“ zeigt die Befehle und Skills des Kontos.
 - **Diktieren:** Mikrofon-Knopf im Eingabefeld (Windows-Spracheingabe, auch mit Windows + H); der Text wird erst mit „Senden“ verschickt.
 - **Hintergrund-Aufgaben** (z. B. Befehle mit `run_in_background`, Agenten) als Leiste über dem Eingabefeld, mit Status und Ausgabe; der Chat bleibt als aktiv markiert, solange eine Aufgabe läuft.
-- **Suche:** offene Chats inklusive Nachrichtentext, im Verlauf Volltextsuche durch alle Sitzungen.
+- **Suche:** `Strg+K` springt zu Chats, Projekten und Seiten; offene Chats inklusive Nachrichtentext, im Verlauf Volltextsuche durch alle Sitzungen.
 - **Erweiterungen:** Plugins aus den Marktplätzen installieren, aktivieren, deaktivieren und entfernen, Skills und Befehle des Kontos ansehen.
 - **Geteilte Ansicht:** zwei Chats nebeneinander (Strg+# oder Rechtsklick → „Daneben öffnen“).
 - **Eigene Bilder** für Chats und Haupt-PCs (Rechtsklick).
-- **Anzeige nach Wunsch:** Werkzeug-Aufrufe alle, kompakt oder ausgeblendet; Recap („während du weg warst“); Antworten und Code kopieren; Chats umbenennen; Hell/Dunkel; Deutsch, Englisch und Türkisch.
+- **Anzeige nach Wunsch:** Werkzeug-Aufrufe alle, kompakt oder ausgeblendet; Recap („während du weg warst“); Antworten und Code kopieren; Chats umbenennen; Hell/Dunkel mit vier Akzentfarben; Weihnachtsdeko im Dezember (abschaltbar); Deutsch, Englisch und Türkisch.
 - **Benachrichtigungen:** Windows-Benachrichtigung bei fertiger Antwort oder Rückfrage, auf Wunsch bis zum Klick sichtbar, mit wählbarem Ton.
 - **Fernzugriff:** Chats und Konten dieses PCs von einem anderen eigenen PC oder mit der **Swapline-App für Android** nutzen – im Netzwerk oder übers Internet (siehe [Fernzugriff](#fernzugriff)).
 - **Updates** aus den GitHub-Releases: Hinweis bei neuer Version, Installation per Klick (wahlweise automatisch oder aus).
@@ -53,16 +54,16 @@ by **ARFEP IT-Service**, Göttingen – https://arfep.de
 
 > **Hinweis:** Installer und exe sind nicht digital signiert. Windows SmartScreen zeigt deshalb beim ersten Start „Der Computer wurde durch Windows geschützt“. Über **Weitere Informationen → Trotzdem ausführen** startet die App.
 
-Das bestehende Claude-Code-Konto erscheint als „Standard“. Weitere Konten: Profil links unten → **Konto hinzufügen** → Name eingeben → Claude Code öffnet deinen Standard-Browser mit der Anmeldeseite von Anthropic → dort anmelden. Ist im Browser schon ein anderes Claude-Konto angemeldet, ein privates Fenster verwenden. Verlangt Claude Code einen Code, öffnet Swapline auf Wunsch ein Konsolenfenster mit `claude auth login`, in das du den Code selbst eingibst.
+Das bestehende Claude-Code-Konto erscheint als „Standard“. Weitere Konten: Konto unten links → **Konto hinzufügen** → Name eingeben → Claude Code öffnet deinen Standard-Browser mit der Anmeldeseite von Anthropic → dort anmelden. Ist im Browser schon ein anderes Claude-Konto angemeldet, ein privates Fenster verwenden. Verlangt Claude Code einen Code, öffnet Swapline auf Wunsch ein Konsolenfenster mit `claude auth login`, in das du den Code selbst eingibst.
 
 ## Fernzugriff
 
 Ein PC mit Swapline kann **Haupt-PC** sein: Andere eigene Geräte mit Swapline verbinden sich und nutzen dessen Chats und Claude-Konten – Claude läuft dabei auf dem Haupt-PC, die Anmeldedaten bleiben dort. So geht's:
 
-1. **Haupt-PC:** Fernzugriff-Symbol links (Bildschirm) → **Fernzugriff einrichten …** → **Fernzugriff erlauben** (Port 47820, änderbar). Windows fragt beim ersten Mal, ob Swapline Verbindungen annehmen darf – für private Netzwerke erlauben.
+1. **Haupt-PC:** Menü oben rechts (☰) → **Fernzugriff** → **Fernzugriff erlauben** (Port 47820, änderbar). Windows fragt beim ersten Mal, ob Swapline Verbindungen annehmen darf – für private Netzwerke erlauben.
 2. **Gerät koppeln …** zeigt einen Einmal-Code (5 Minuten gültig) und dazu einen QR-Code für die Swapline-App auf dem Handy.
-3. **Anderes Gerät:** Fernzugriff einrichten → **Mit einem Haupt-PC verbinden** → Adresse, Port und Code eingeben – oder den **Kopplungslink** einfügen (am Haupt-PC „Kopplungslink kopieren“; enthält Adressen und Vermittler, geht auch von unterwegs). Am Haupt-PC das Koppeln bestätigen.
-4. Gekoppelte Haupt-PCs bleiben im Hintergrund verbunden und stehen links in der Leiste unter den Projekten. Ihre Chats laufen neben den eigenen: **Allgemein** zeigt alle Chats zusammen (Haupt-PC-Chats mit 🖥 markiert), ein Klick auf den Haupt-PC zeigt nur dessen Chats und Verlauf, **+** startet dort einen neuen Chat mit dessen Konten und Ordnern. Am Haupt-PC **offene Chats** erscheinen automatisch; wer einen davon öffnet, tritt dem laufenden Chat bei – beide PCs sehen dieselben Antworten und können abwechselnd schreiben.
+3. **Anderes Gerät:** Menü oben rechts → **Fernzugriff** → **Mit einem Haupt-PC verbinden** → Adresse, Port und Code eingeben – oder den **Kopplungslink** einfügen (am Haupt-PC „Kopplungslink kopieren“; enthält Adressen und Vermittler, geht auch von unterwegs). Am Haupt-PC das Koppeln bestätigen.
+4. Gekoppelte Haupt-PCs bleiben im Hintergrund verbunden und stehen unter **Projekte** bei den eigenen Projekten. Ihre Chats laufen neben den eigenen: **Alle Chats** zeigt alle Chats zusammen (Haupt-PC-Chats mit 🖥 markiert), ein Klick auf den Haupt-PC zeigt nur dessen Chats und Verlauf, **Neuer Chat** startet dort einen Chat mit dessen Konten und Ordnern. Am Haupt-PC **offene Chats** erscheinen automatisch; wer einen davon öffnet, tritt dem laufenden Chat bei – beide PCs sehen dieselben Antworten und können abwechselnd schreiben.
 
 **Freigabe je Gerät:** In der Geräteliste unter **Freigabe …** festlegen, was ein Gerät sieht – alle oder nur ausgewählte **Konten**, alle oder nur ausgewählte **Projekte** (alle Chats in deren Ordnern, neue Chats nur dort) und einzelne **Chats**. Einzelne Chats lassen sich auch per Rechtsklick auf den Chat → **Für Gerät freigeben …** teilen. Der Haupt-PC prüft die Freigabe bei jeder Anfrage; wird sie verkleinert, enden laufende Chats des Geräts, die nicht mehr freigegeben sind. Zugriff entziehen: Freigabe ändern, Gerät **Entfernen** (sofort getrennt) oder **Fernzugriff erlauben** ausschalten.
 
@@ -85,9 +86,9 @@ Ein PC mit Swapline kann **Haupt-PC** sein: Andere eigene Geräte mit Swapline v
 Claude Code kann auch auf einem eigenen Server laufen (z. B. VPS mit Ubuntu); Swapline zeigt dessen Chats und Verlauf wie die eines Haupt-PCs.
 
 1. Auf dem Server Claude Code installieren und einen SSH-Zugang **per Schlüssel** einrichten (der öffentliche Schlüssel dieses PCs steht in `~/.ssh/authorized_keys` des Servers). Swapline nutzt den SSH-Client von Windows und fragt nie nach Passwörtern.
-2. Fernzugriff einrichten → **Server per SSH** → Name, Benutzer, Adresse, Port und die Ordner auf dem Server eintragen, in denen Chats laufen dürfen.
+2. Menü oben rechts → **Fernzugriff** → **Server per SSH** → Name, Benutzer, Adresse, Port und die Ordner auf dem Server eintragen, in denen Chats laufen dürfen.
 3. **Claude anmelden** öffnet ein Terminal mit `claude auth login` auf dem Server – dort selbst anmelden. Die Zugangsdaten bleiben auf dem Server.
-4. Der Server steht dann links in der Leiste; ein Klick zeigt seine Chats, **+** startet dort einen neuen.
+4. Der Server steht dann unter **Projekte**; ein Klick zeigt seine Chats, **Neuer Chat** startet dort einen neuen.
 
 Den Server-Schlüssel übernimmt Swapline beim ersten Verbinden (`StrictHostKeyChecking=accept-new`); ändert er sich später, bricht die Verbindung ab. Alles, was in den Befehl auf dem Server gelangt, ist geprüft oder in Anführungszeichen gesetzt.
 

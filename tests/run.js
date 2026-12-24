@@ -53,7 +53,7 @@ function checkTranslations() {
   const dir = path.join(root, 'src', 'renderer');
   const i18n = fs.readFileSync(path.join(dir, 'i18n.js'), 'utf8');
   const { EN } = vm.runInNewContext(i18n + '\n;({ EN })', { navigator: { language: 'de' }, document: { documentElement: {} } });
-  const app = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+  const app = ['app.js', 'shell.js', 'xmas.js'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   const keys = new Map(); // Text -> Fundstelle
   for (const m of app.matchAll(/\bN?_\(\s*'((?:[^'\\]|\\.)*)'/g)) keys.set(vm.runInNewContext(`'${m[1]}'`), 'app.js');

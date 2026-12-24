@@ -101,6 +101,7 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
             st["tokenVar"] = json!(crate::claude::token_var(&p));
             st
         }
+        "usage:refresh" => { if !crate::test_mode() { crate::claude::refresh_limits().await; } Value::Null }
         "profiles:models" => crate::claude::models(&a0["id"], a0["refresh"] == json!(true)).await,
         "profiles:tokenSet" => crate::claude::token_set(local, &a0).await,
         "profiles:tokenClear" => crate::claude::token_clear(local, &a0).await,

@@ -33,6 +33,14 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  chat: '<path d="M4 5h16v11H11l-5 4v-4H4Z"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',
+  dots: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
 };
 
 marked.setOptions({ gfm: true, breaks: true });
@@ -153,6 +161,7 @@ function openSplit(tabId = null) {
   bindPane(root);
   focusPane(1);
   renderPaneButtons();
+  setPage('chat');
   if (tabId) openTab(tabId); else renderChat();
 }
 function closePane(i) {
@@ -164,6 +173,7 @@ function closePane(i) {
   p.root.remove();
   panes.forEach((x, j) => x.root.classList.toggle('focused', j === focusedPane));
   renderPaneButtons(); renderList();
+  if (!activeTabId && page === 'chat') setPage('home');
 }
 const initials = name => (name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 // Avatar: eigenes Bild (Projekte, data:-URL aus dem Hauptprozess) oder Initialen auf Farbe
@@ -232,8 +242,7 @@ function applyTheme() {
   renderUsage();
 }
 
-// ---------- Kontoleiste & Kopf ----------
-// ---------- Projektleiste (links) & Konto-Knopf (links unten) ----------
+// ---------- Projekte, Geräte und Kopf der Liste ----------
 const activeProjectId = () => store.activeProjectId || 'all';
 const project = id => (store.projects || []).find(x => x.id === id);
 // Ansicht: 'all', eine Projekt-ID oder 'host:<id>' (alle Chats eines Haupt-PCs)
@@ -330,7 +339,7 @@ async function refreshHost(id) {
   await Promise.all(r.profiles.map(async p => { status[pkey(id, p.id)] = await tapi(id).profiles.status(p.id); }));
   renderRail(); renderList();
   const t = currentTab();
-  if (t?.host === id) { if (!t.loaded || t.mirror) openTab(t.id); else renderChat(); }
+  if (t?.host === id) { if (!t.loaded || t.mirror) openTab(t.id, false); else renderChat(); }
 }
 const SERVER = '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>';
 const MONITOR = '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>';
@@ -338,14 +347,15 @@ const GLOBE = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8
 
 function renderRail() {
   const pid = activeProjectId();
-  $('#rail-all').classList.toggle('active', pid === 'all');
+  const fq = $('#projects-filter').value.trim().toLowerCase(), found = (p, g) => (p.name + ' ' + (g?.name || '')).toLowerCase().includes(fq);
   const busyIn = id => tabs.some(t => t.projectId === id && (t.unread || t.running || bgRunning(t)));
   // Projekte, teils in Ordnern (auf-/zuklappbar; Zustand nur auf diesem Gerät gespeichert)
   const groups = store.projectGroups || [], projects = store.projects || [];
   const inGroup = p => groups.some(g => g.id === p.groupId);
   const groupNodes = groups.map(g => {
-    const kids = projects.filter(p => p.groupId === g.id);
-    const open = !collapsedGroups.has(g.id);
+    const kids = projects.filter(p => p.groupId === g.id && found(p, g));
+    if (fq && !kids.length) return null;
+    const open = !!fq || !collapsedGroups.has(g.id);
     const busy = kids.some(p => busyIn(p.id));
     return el('div', { class: 'rail-group-wrap' + (open ? ' open' : '') },
       el('button', {
@@ -356,34 +366,37 @@ function renderRail() {
         ondragover: e => { if ([...e.dataTransfer.types].includes('text/project')) { e.preventDefault(); e.currentTarget.classList.add('drop'); } },
         ondragleave: e => e.currentTarget.classList.remove('drop'),
         ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('drop'); const id = e.dataTransfer.getData('text/project'); if (id) moveProjectToGroup(id, g.id); },
-      }, el('div', { class: 'avatar group', style: `background:${g.color}` }, icon(ICONS.folder)),
+      }, el('div', { class: 'avatar group', style: `background:${g.color}` }, icon(ICONS.folder)), el('span', { class: 'rl' }, g.name),
         !open && kids.length ? el('span', { class: 'count' }, String(kids.length)) : null,
         busy && !open ? el('span', { class: 'badge on' }) : null),
       open && kids.length ? el('div', { class: 'rail-group-kids' }, ...kids.map(projButton)) : null);
   });
-  $('#rail-projects').replaceChildren(...groupNodes, ...projects.filter(p => !inGroup(p)).map(projButton));
+  fill($('#rail-projects'), groupNodes, projects.filter(p => !inGroup(p) && found(p)).map(projButton));
+  if (!projects.length) $('#rail-projects').append(el('div', { class: 'list-empty' }, _('Noch keine Projekte.')));
   renderRailHosts();
   function projButton(pr) { return el('button', {
     class: 'rail-profile' + (pr.id === pid ? ' active' : ''),
     title: pr.name + (pr.cwd ? '\n' + pr.cwd : '') + '\n' + _('Rechtsklick: bearbeiten'),
-    onclick: () => switchProject(pr.id),
+    onclick: () => showProject(pr.id),
     oncontextmenu: e => { e.preventDefault(); openProjectForm(pr); },
     draggable: 'true',
     ondragstart: e => e.dataTransfer.setData('text/project', pr.id),
     ondragover: e => { if ([...e.dataTransfer.types].some(x => x === 'text/chat' || x === 'text/project')) { e.preventDefault(); e.currentTarget.classList.add('drop'); } },
     ondragleave: e => e.currentTarget.classList.remove('drop'),
     ondrop: e => { e.preventDefault(); e.currentTarget.classList.remove('drop'); onRailDrop(e, pr.id); },
-  }, avatar(pr), busyIn(pr.id) ? el('span', { class: 'badge on' }) : null); }
+  }, avatar(pr), el('span', { class: 'rl' }, pr.name), busyIn(pr.id) ? el('span', { class: 'badge on' }) : null); }
 
-  // Konto-Knopf unten: Avatar des aktiven Kontos mit Status-Punkt
-  const p = activeProfile(), st = status[p.id];
-  $('#btn-account').replaceChildren(avatar(p), el('span', { class: 'badge ' + (st ? (st.loggedIn ? 'on' : 'off') : '') }));
-  $('#btn-account').title = _('Konto: {name}', { name: p.name }) + (st?.email ? '\n' + st.email : '') + (st && !st.loggedIn ? '\n(' + stateText(st) + ')' : '') + '\n' + _('Klicken zum Wechseln');
+  renderUsage();
   renderProjectHead();
+  renderTop();
+  if (page === 'projects') renderProjectsPage();
 }
 
 function renderProjectHead() {
   const pid = activeProjectId(), pr = project(pid), hv = hostOfView(pid);
+  $('#btn-back').hidden = pid === 'all' && !looseOnly && view === 'chats';
+  $('#list-view').hidden = pid !== 'all' || looseOnly || view !== 'chats';
+  document.querySelectorAll('#list-view button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lv === listView())));
   if (hv) {
     const av = hostAvatar(hostInfo(hv) || { name: hostName(hv) }, 'lg');
     av.id = 'ph-avatar';
@@ -400,20 +413,21 @@ function renderProjectHead() {
   const av = pr ? avatar(pr, 'lg') : el('div', { class: 'avatar lg globe' }, icon(GLOBE));
   av.id = 'ph-avatar';
   $('#ph-avatar').replaceWith(av);
-  $('#ph-name').textContent = pr ? pr.name : _('Allgemein');
+  av.hidden = !pr;
+  $('#ph-name').textContent = pr ? pr.name : view === 'history' ? _('Verlauf') : view === 'favorites' ? _('Favoriten') : looseOnly ? _('Ohne Projekt') : _('Alle Chats');
   const count = tabs.filter(t => tabInProject(t, pid)).length;
-  $('#ph-sub').textContent = pr ? (pr.cwd || _('ohne festen Ordner')) + ' · ' + (count === 1 ? _('1 Chat') : _('{n} Chats', { n: count })) : _('Alle Chats · {n}', { n: count });
+  $('#ph-sub').textContent = pr ? (groupName(pr) ? groupName(pr) + ' · ' : '') + (pr.cwd || _('ohne festen Ordner')) + ' · ' + (count === 1 ? _('1 Chat') : _('{n} Chats', { n: count })) : view === 'history' ? _('Konto: {name}', { name: activeProfile().name }) : '';
   $('#ph-sub').title = pr?.cwd || '';
   $('#btn-project-edit').hidden = !pr;
 }
 
-async function switchProject(id) {
+async function switchProject(id, open = true) {
   store = await api.projects.setActive(id);
   historyCache = {};
   // Gehört der offene Chat nicht zum gewählten Projekt: den dort zuletzt geöffneten (sonst zuletzt aktiven) Chat öffnen,
   // sonst die leere Startansicht zeigen
   const t = currentTab();
-  if (!t || !tabInProject(t, id)) {
+  if (open && (!t || !tabInProject(t, id))) {
     const last = tabs.find(x => x.id === lastOpened[id] && tabInProject(x, id));
     const next = last || tabs.filter(x => tabInProject(x, id)).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
     if (next) return openTab(next.id);
@@ -451,18 +465,18 @@ function openGroupForm(g = {}) {
     store = r; m.close(); renderRail();
   };
   const n = (store.projects || []).filter(p => p.groupId === g.id).length;
-  const m = modal('project', g.id ? _('Ordner bearbeiten') : _('Neuer Ordner'),
-    el('p', { class: 'hint' }, _('Ein Ordner fasst Projekte in der Leiste zusammen. Projekte per Ziehen auf den Ordner oder im Projekt unter „Ordner“ zuordnen.')),
+  const m = modal('project', g.id ? _('Gruppe bearbeiten') : _('Neue Gruppe'),
+    el('p', { class: 'hint' }, _('Eine Gruppe fasst Projekte zusammen. Projekte per Ziehen auf die Gruppe oder im Projekt unter „Gruppe“ zuordnen.')),
     el('label', { class: 'field' }, el('span', {}, _('Name')), name),
     el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Farbe')), colors),
     el('div', { class: 'row', style: 'margin-top:16px' },
-      el('button', { class: 'primary', onclick: save }, g.id ? _('Speichern') : _('Ordner anlegen')),
+      el('button', { class: 'primary', onclick: save }, g.id ? _('Speichern') : _('Gruppe anlegen')),
       g.id ? el('button', { class: 'ghost danger', style: 'margin-left:auto', onclick: async () => {
-        if (!confirm(_('Ordner „{name}“ löschen?', { name: g.name }) + (n ? '\n\n' + _('Die Projekte darin bleiben erhalten und stehen danach wieder einzeln in der Leiste.') : ''))) return;
+        if (!confirm(_('Gruppe „{name}“ löschen?', { name: g.name }) + (n ? '\n\n' + _('Die Projekte darin bleiben erhalten und stehen danach unter „Ohne Gruppe“.') : ''))) return;
         const r = await api.projects.groupRemove(g.id);
         if (r?.rejected) return toast(r.rejected);
         store = r; m.close(); renderRail();
-      } }, _('Ordner löschen')) : null));
+      } }, _('Gruppe löschen')) : null));
   name.focus();
   name.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
 }
@@ -477,11 +491,13 @@ function clickHost(id) {
   if (activeProjectId() === view && !hostProjectFilter[id] && openHosts.has(id)) { openHosts.delete(id); saveOpenHosts(); return renderRail(); }
   openHosts.add(id); saveOpenHosts();
   delete hostProjectFilter[id]; historyCache = {};
-  if (activeProjectId() === view) { renderList(); renderRail(); renderProjectHead(); } else switchProject(view);
+  if (activeProjectId() === view) { renderList(); renderRail(); renderProjectHead(); } else switchProject(view, false);
+  if (page !== 'home') setPage('home');
 }
 function pickHostProject(host, projectId) {
   hostProjectFilter[host] = projectId; historyCache = {};
-  if (activeProjectId() === 'host:' + host) { renderList(); renderRail(); renderProjectHead(); } else switchProject('host:' + host);
+  if (activeProjectId() === 'host:' + host) { renderList(); renderRail(); renderProjectHead(); } else switchProject('host:' + host, false);
+  if (page !== 'home' || !$('#projects-pop').hidden) setPage('home');
 }
 function renderRailHosts() {
   const hosts = remoteState?.hosts || [], pid = activeProjectId();
@@ -495,13 +511,13 @@ function renderRailHosts() {
       title: p.name + (p.cwd ? '\n' + p.cwd : '') + '\n' + hostName(h.id) + (hs.canEditProjects ? '\n' + _('Rechtsklick: bearbeiten') : ''),
       onclick: () => pickHostProject(h.id, p.id),
       oncontextmenu: e => { e.preventDefault(); if (hs.canEditProjects) openHostProjectForm(h.id, p); },
-    }, avatar(p), p.cwd && busyIn(p.cwd) ? el('span', { class: 'badge on' }) : null);
+    }, avatar(p), el('span', { class: 'rl' }, p.name), p.cwd && busyIn(p.cwd) ? el('span', { class: 'badge on' }) : null);
     const groups = hs?.projectGroups || [], projects = hs?.projects || [];
     const groupNodes = groups.filter(g => projects.some(p => p.groupId === g.id)).map(g => {
       const key = 'host:' + h.id + ':' + g.id, gOpen = !collapsedGroups.has(key), kids = projects.filter(p => p.groupId === g.id);
       return el('div', { class: 'rail-group-wrap' + (gOpen ? ' open' : '') },
         el('button', { class: 'rail-profile rail-group' + (gOpen ? ' open' : '') + (!gOpen && inView && kids.some(p => p.id === filter) ? ' active' : ''), title: g.name, onclick: () => toggleGroup(key) },
-          el('div', { class: 'avatar group', style: `background:${g.color}` }, icon(ICONS.folder)), !gOpen ? el('span', { class: 'count' }, String(kids.length)) : null),
+          el('div', { class: 'avatar group', style: `background:${g.color}` }, icon(ICONS.folder)), el('span', { class: 'rl' }, g.name), !gOpen ? el('span', { class: 'count' }, String(kids.length)) : null),
         gOpen ? el('div', { class: 'rail-group-kids' }, ...kids.map(projBtn)) : null);
     });
     return el('div', { class: 'rail-host-wrap' + (open ? ' open' : '') },
@@ -511,7 +527,7 @@ function renderRailHosts() {
           + (hs?.projects?.length ? '\n' + _('Klicken: öffnen · erneut klicken: Projekte zuklappen') : ''),
         onclick: () => clickHost(h.id),
         oncontextmenu: e => { e.preventDefault(); openHostForm(h); },
-      }, hostAvatar(h),
+      }, hostAvatar(h), el('span', { class: 'rl' }, h.name),
         el('span', { class: 'badge ' + (h.state === 'connected' ? (busyIn() ? 'on busy' : 'on') : 'off') }),
         !open && hs?.projects?.length ? el('span', { class: 'count' }, String(hs.projects.length)) : null),
       open ? el('div', { class: 'rail-group-kids' }, ...groupNodes, ...projects.filter(p => !groups.some(g => g.id === p.groupId)).map(projBtn)) : null);
@@ -559,7 +575,7 @@ function renderHostProjects(host) {
     ...projects.filter(p => !inGroup(p)).map(chip),
     ...groups.filter(g => projects.some(p => p.groupId === g.id)).flatMap(g => [el('div', { class: 'hp-group' }, g.name), ...projects.filter(p => p.groupId === g.id).map(chip)]),
     hs.canEditProjects ? el('button', { class: 'hp-chip plain hp-add', onclick: () => openHostProjectForm(host) }, _('+ Projekt')) : null,
-    hs.canEditProjects ? el('button', { class: 'hp-chip plain hp-add', onclick: () => openHostGroupForm(host) }, _('+ Ordner')) : null);
+    hs.canEditProjects ? el('button', { class: 'hp-chip plain hp-add', onclick: () => openHostGroupForm(host) }, _('+ Gruppe')) : null);
 }
 // Projekt auf dem Haupt-PC anlegen/ändern (nur mit Gerätefreigabe; Ordner nur aus den freigegebenen)
 function openHostProjectForm(host, pr = {}) {
@@ -577,7 +593,7 @@ function openHostProjectForm(host, pr = {}) {
       ...(hs.allowedFolders || []).map(f => el('option', { value: f, selected: f === pr.cwd }, f)));
   const folderList = isServer ? el('datalist', { id: 'srv-folders' }, ...(hs.allowedFolders || []).map(f => el('option', { value: f }))) : null;
   const mkdir = el('input', { type: 'checkbox' });
-  const group = el('select', {}, el('option', { value: '' }, _('Kein Ordner')), ...(hs.projectGroups || []).map(g => el('option', { value: g.id, selected: g.id === pr.groupId }, g.name)));
+  const group = el('select', {}, el('option', { value: '' }, _('Keine Gruppe')), ...(hs.projectGroups || []).map(g => el('option', { value: g.id, selected: g.id === pr.groupId }, g.name)));
   const save = async () => {
     if (!name.value.trim()) return name.focus();
     const data = { name: name.value.trim(), color, cwd: folder.value.trim(), groupId: group.value || null, ...(isServer && mkdir.checked ? { mkdir: true } : {}) };
@@ -591,7 +607,7 @@ function openHostProjectForm(host, pr = {}) {
     el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Farbe')), colors),
     el('label', { class: 'field' }, el('span', {}, isServer ? _('Projektordner auf dem Server') : _('Projektordner auf dem Haupt-PC')), folder, folderList),
     isServer ? el('label', { class: 'row', style: 'gap:8px' }, mkdir, _('Ordner auf dem Server anlegen, falls er fehlt')) : null,
-    (hs.projectGroups || []).length ? el('label', { class: 'field' }, el('span', {}, _('Ordner in der Leiste')), group) : null,
+    (hs.projectGroups || []).length ? el('label', { class: 'field' }, el('span', {}, _('Gruppe')), group) : null,
     el('div', { class: 'row', style: 'margin-top:16px' }, el('button', { class: 'primary', onclick: save }, pr.id ? _('Speichern') : _('Projekt anlegen')),
       pr.id && hs.canRemoveProjects ? el('button', { class: 'ghost danger', style: 'margin-left:auto', onclick: async () => {
         if (!confirm(_('Projekt „{name}“ aus der Liste entfernen? Der Ordner auf dem Server bleibt erhalten.', { name: pr.name }))) return;
@@ -606,7 +622,7 @@ function openHostGroupForm(host) {
   const colors = el('div', { class: 'colors' });
   const drawColors = () => colors.replaceChildren(...COLORS.map(c => el('button', { class: c === color ? 'sel' : '', style: `background:${c}`, onclick: () => { color = c; drawColors(); } })));
   drawColors();
-  const m = modal('project', _('Neuer Ordner auf „{name}“', { name: hostName(host) }),
+  const m = modal('project', _('Neue Gruppe auf „{name}“', { name: hostName(host) }),
     el('label', { class: 'field' }, el('span', {}, _('Name')), name),
     el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Farbe')), colors),
     el('div', { class: 'row', style: 'margin-top:16px' }, el('button', { class: 'primary', onclick: async () => {
@@ -614,7 +630,7 @@ function openHostGroupForm(host) {
       const r = await api.remote.call(host, 'projects:groupAdd', [{ name: name.value.trim(), color }]);
       if (!r || r.error) return toast(_('Am Haupt-PC nicht erlaubt – Freigabe „Projekte anlegen“ fehlt'));
       hostStores[host] = r; m.close(); renderProjectHead();
-    } }, _('Ordner anlegen'))));
+    } }, _('Gruppe anlegen'))));
   name.focus();
 }
 
@@ -650,7 +666,7 @@ function openProjectForm(pr = {}) {
   let color = pr.color || COLORS[(store.projects || []).length % COLORS.length];
   let cwd = pr.cwd || '';
   const name = el('input', { type: 'text', value: pr.name || '', placeholder: _('z. B. Glassbed, Website, Verein') });
-  const groupSel = el('select', {}, el('option', { value: '' }, _('Kein Ordner')), ...(store.projectGroups || []).map(g => el('option', { value: g.id, selected: g.id === pr.groupId }, g.name)));
+  const groupSel = el('select', {}, el('option', { value: '' }, _('Keine Gruppe')), ...(store.projectGroups || []).map(g => el('option', { value: g.id, selected: g.id === pr.groupId }, g.name)));
   const colors = el('div', { class: 'colors' });
   const drawColors = () => colors.replaceChildren(...COLORS.map(c => el('button', { class: c === color ? 'sel' : '', style: `background:${c}`, onclick: () => { color = c; drawColors(); } })));
   drawColors();
@@ -663,30 +679,41 @@ function openProjectForm(pr = {}) {
   // Projektbild (SVG, PNG, JPG, WebP, GIF, ICO bis 512 KB) – gewählt über den Datei-Dialog des Hauptprozesses
   let icon = pr.icon || null;
   const iconRow = el('div', { class: 'folder-row' });
-  const drawIcon = () => fill(iconRow,
+  const symRow = el('div', { class: 'syms' });
+  const drawIcon = () => {
+    const sym = symbolOf(icon);
+    if (sym) icon = symbolIcon(sym, color); // Farbe des Projekts übernehmen
+    fill(symRow, Object.keys(SYMBOLS).map(k => el('button', { type: 'button', 'aria-label': _('Symbol {name}', { name: k }), 'aria-pressed': String(sym === k), html: `<svg viewBox="0 0 24 24">${SYMBOLS[k]}</svg>`, onclick: () => { icon = symbolIcon(k, color); drawIcon(); } })));
+    fill(iconRow,
     avatar({ name: name.value || pr.name || '?', color, icon }, 'lg'),
-    el('span', { class: 'hint', style: 'flex:1' }, icon ? _('eigenes Bild') : _('Initialen auf Farbe')),
+    el('span', { class: 'hint', style: 'flex:1' }, sym ? _('Symbol') : icon ? _('eigenes Bild') : _('Initialen auf Farbe')),
     el('button', { class: 'ghost', onclick: async () => {
       const r = await api.projects.pickIcon();
       if (r?.error) return toast(r.error);
       if (r?.icon) { icon = r.icon; drawIcon(); }
     } }, _('Bild wählen …')),
-    icon ? el('button', { class: 'ghost', onclick: () => { icon = null; drawIcon(); } }, _('Entfernen')) : null);
+    icon ? el('button', { class: 'ghost', onclick: () => { icon = null; drawIcon(); } }, _('Initialen')) : null);
+  };
   drawIcon();
+  const pinBox = el('input', { type: 'checkbox', class: 'tog', checked: pr.id ? isPinned(pr.id) : false });
   name.addEventListener('input', () => { if (!icon) drawIcon(); });
-  colors.addEventListener('click', () => { if (!icon) setTimeout(drawIcon); });
+  colors.addEventListener('click', () => { if (!icon || symbolOf(icon)) setTimeout(drawIcon); });
   const save = async () => {
     if (!name.value.trim()) return name.focus();
     const data = { name: name.value.trim(), color, cwd, icon, groupId: groupSel.value || null };
+    const before = new Set((store.projects || []).map(p => p.id));
     store = pr.id ? await api.projects.update(pr.id, data) : await api.projects.add(data);
+    const id = pr.id || store.projects.find(p => !before.has(p.id))?.id;
+    if (id && pinBox.checked !== isPinned(id)) setPinned(id, pinBox.checked);
     m.close(); renderRail(); renderList();
   };
   const m = modal('project', pr.id ? _('Projekt bearbeiten') : _('Neues Projekt'),
     el('label', { class: 'field' }, el('span', {}, _('Name')), name),
-    el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Bild (optional)')), iconRow),
+    el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Bild oder Symbol')), iconRow, symRow),
     el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Farbe')), colors),
     el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Projektordner (neue Chats starten hier)')), folder),
-    (store.projectGroups || []).length ? el('label', { class: 'field' }, el('span', {}, _('Ordner in der Leiste')), groupSel) : null,
+    (store.projectGroups || []).length ? el('label', { class: 'field' }, el('span', {}, _('Gruppe')), groupSel) : null,
+    el('label', { class: 'row' }, pinBox, _('Oben in der Leiste anheften')),
     el('div', { class: 'row', style: 'margin-top:16px' },
       el('button', { class: 'primary', onclick: save }, pr.id ? _('Speichern') : _('Projekt anlegen')),
       pr.id ? el('button', { class: 'ghost danger', style: 'margin-left:auto', onclick: async () => {
@@ -701,26 +728,9 @@ function openProjectForm(pr = {}) {
   name.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
 }
 
-// Kontomenü (links unten)
-function openAccountMenu() {
-  closeMenus();
-  const r = $('#btn-account').getBoundingClientRect();
-  const menu = el('div', { class: 'popmenu', id: 'account-menu', style: `left:${r.right + 10}px; bottom:${window.innerHeight - r.bottom}px` },
-    el('div', { class: 'pm-title' }, _('Konto wechseln')),
-    ...store.profiles.map(p => {
-      const st = status[p.id];
-      return el('button', { class: 'pm-item' + (p.id === store.activeProfileId ? ' sel' : ''), onclick: () => { closeMenus(); switchProfile(p.id); } },
-        el('span', { class: 'pm-av' }, avatar(p, 'sm'), el('span', { class: 'badge ' + (st ? (st.loggedIn ? 'on' : 'off') : '') })),
-        el('span', { class: 'pm-text' }, el('b', {}, p.name), el('small', {}, stateText(st))),
-        p.id === store.activeProfileId ? el('span', { class: 'pm-check' }, '✓') : null);
-    }),
-    el('div', { class: 'pm-sep' }),
-    el('button', { class: 'pm-item', onclick: () => { closeMenus(); openAddProfile(); } }, el('span', { class: 'pm-ic' }, '+'), _('Konto hinzufügen')),
-    el('button', { class: 'pm-item', onclick: () => { closeMenus(); openAccounts(); } }, el('span', { class: 'pm-ic' }, '⚙'), _('Konten verwalten')));
-  document.body.append(menu);
-}
 function closeMenus() { document.querySelectorAll('.popmenu').forEach(x => x.remove()); }
-document.addEventListener('mousedown', e => { if (!e.target.closest('.popmenu') && !e.target.closest('#btn-account') && !e.target.closest('#btn-add-project') && !e.target.closest('#ch-settings') && !e.target.closest('#bgbar')) closeMenus(); });
+document.addEventListener('mousedown', e => { if (!e.target.closest('.popmenu') && !e.target.closest('#btn-account') && !e.target.closest('#btn-menu') && !e.target.closest('#btn-add-project') && !e.target.closest('#ch-settings') && !e.target.closest('#bgbar')) closeMenus();
+  if (!e.target.closest('#projects-pop') && !e.target.closest('#btn-projects') && !e.target.closest('.popmenu')) $('#projects-pop').hidden = true; });
 
 // Rechtsklick auf einen Chat: in Projekt verschieben / schließen
 function openChatMenu(e, t) {
@@ -814,7 +824,8 @@ function modelEntry(pid, value) {
   const list = modelInfo[pid]?.models || [];
   return list.find(m => m.value === (value || 'default'));
 }
-const shortModel = m => (m?.description?.split('·')[0] || m?.displayName || '').trim();
+// Neuere Claude-Code-Versionen beschreiben den Standard als „Use the default model (currently Opus 5.6)“
+const shortModel = m => (/\(currently ([^()]+)\)/.exec(m?.description || '')?.[1] || m?.description?.split('·')[0] || m?.displayName || '').trim();
 function defaultModelName(pid) {
   const d = modelEntry(pid, 'default');
   const settingsModel = modelInfo[pid]?.settingsModel;
@@ -974,6 +985,60 @@ function publishTabs() {
   }, 400);
 }
 let searchTimer = null;
+// Chatliste: erst was wartet, dann was arbeitet, dann fertige Chats (ältere hinter „weitere anzeigen“)
+let chatFilter = 'alle', looseOnly = false; // looseOnly: nur Chats ohne Projekt (Karte „Ohne Projekt“)
+const DONE_STEP = 25;
+let doneMax = DONE_STEP;
+const listView = () => (uiGet('listView') === 'ordner' ? 'ordner' : 'liste');
+const inList = t => tabInProject(t, activeProjectId()) && (!looseOnly || (!t.projectId && !t.host));
+const CHAT_FILTERS = { alle: () => true, wartet: waits, arbeitet: t => works(t) && !waits(t), neu: t => !!t.unread };
+function renderChips() {
+  const all = tabs.filter(inList), names = { alle: _('Alle'), wartet: _('Wartet'), arbeitet: _('Arbeitet'), neu: _('Neu') };
+  fill($('#chips'), Object.keys(CHAT_FILTERS).map(k => el('button', { 'aria-pressed': String(view === 'chats' && chatFilter === k), onclick: () => { view = 'chats'; chatFilter = k; doneMax = DONE_STEP; setSeg(); renderList(); } }, names[k], el('span', { class: 'n' }, String(all.filter(CHAT_FILTERS[k]).length)))));
+}
+function chatItem(t) {
+  const p = profileOf(t), pr = project(t.projectId), hp = t.host ? hostStores[t.host]?.projects?.find(x => (t.hostProjectId ? t.hostProjectId === x.id : x.cwd && within(t.cwd, x.cwd))) : null;
+  const inAll = activeProjectId() === 'all';
+  const where = [t.host ? el('span', { class: 'host-tag' }, '🖥 ' + hostName(t.host)) : t.deviceChat ? el('span', { class: 'host-tag' }, '📱 ' + t.deviceChat) : null,
+    hp ? hp.name : pr && inAll ? pr.name + (groupName(pr) ? ', ' + groupName(pr) : '') : !pr && !t.host && !t.deviceChat ? baseName(t.cwd) : null].filter(Boolean);
+  return el('div', { class: 'item chat' + (page === 'chat' && t.id === activeTabId ? ' active' : t.id === activeTabId ? ' active last' : shownInPane(t.id) ? ' active-other' : '') + (t.unread ? ' fresh' : ''), role: 'button', tabindex: '0', onclick: () => openTab(t.id),
+    onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) openTab(t.id); },
+    oncontextmenu: e => openChatMenu(e, t), draggable: 'true', ondragstart: e => e.dataTransfer.setData('text/chat', t.id),
+    title: (t.preview ? t.preview.slice(0, 200) + '\n\n' : '') + _('Konto: {name}', { name: p?.name || '?' }) + (pr ? '\n' + _('Projekt: {name}', { name: pr.name }) : '') + '\n' + _('Rechtsklick oder auf ein Projekt ziehen zum Verschieben') },
+  tabAvatar(t),
+  el('span', { class: 'title' }, t.title || _('Neuer Chat')),
+  el('span', { class: 'where' }, where.flatMap((w, i) => (i ? [' · ', w] : [w]))),
+  el('span', { class: 'end' }, t.running && !waits(t) ? el('span', { class: 'busy', title: _('arbeitet …') }) : bgRunning(t) ? el('span', { class: 'busy bg', title: _('Hintergrund-Aufgabe läuft …') }) : t.unread ? el('span', { class: 'unread' }, _('Neu')) : null,
+    el('span', { class: 'time' }, fmtTime(t.updated))),
+  el('button', { class: 'close', title: _('Chat schließen'), onclick: e => { e.stopPropagation(); closeTab(t.id); } }, icon(ICONS.x)));
+}
+// Ordneransicht: eine Karte je Projekt bzw. Gerät
+function folderNodes(items) {
+  const cards = [], add = (key, av, name, sub, open, ts) => { if (ts.length) cards.push({ av, name, sub, open, ts, w: ts.filter(waits).length, a: ts.filter(t => works(t) && !waits(t)).length, n: ts.filter(t => t.unread).length }); };
+  for (const p of store.projects || []) add(p.id, avatar(p), p.name, groupName(p), () => showProject(p.id), items.filter(t => t.projectId === p.id));
+  for (const h of new Set(items.filter(t => t.host && !t.projectId).map(t => t.host))) add(h, hostAvatar(hostInfo(h) || { name: hostName(h) }), hostName(h), '', () => showHost(h), items.filter(t => t.host === h && !t.projectId));
+  add('', el('div', { class: 'avatar loose' }, icon(ICONS.chat)), _('Ohne Projekt'), '', () => { looseOnly = true; renderList(); }, items.filter(t => !t.projectId && !t.host));
+  cards.sort((x, y) => (y.w > 0) - (x.w > 0) || (y.a > 0) - (x.a > 0) || (y.n > 0) - (x.n > 0) || Math.max(...y.ts.map(t => t.updated || 0)) - Math.max(...x.ts.map(t => t.updated || 0)));
+  return el('div', { class: 'fos' }, cards.map(c => el('button', { class: 'fo', onclick: c.open }, el('span', { class: 'ft' }, c.av, c.a ? el('span', { class: 'spinner sm' }) : null), el('b', {}, c.name), el('small', {}, c.sub),
+    el('small', { class: c.w ? 'warn' : c.n && !c.a ? 'new' : '' }, c.w ? _('{n} wartet', { n: c.w }) : c.a ? _('{n} arbeitet', { n: c.a }) : c.n ? _('{n} neu', { n: c.n }) : c.ts.length === 1 ? _('1 Chat') : _('{n} Chats', { n: c.ts.length })))));
+}
+function chatNodes(q, match) {
+  const pid = activeProjectId();
+  // Suche: Titel, Projekt, Gruppe, Ordner, Vorschau und der Text der Nachrichten offener Chats
+  const inMessages = t => q && t.items.some(it => (it.kind === 'me' || it.kind === 'ai') && (it.text || '').toLowerCase().includes(q));
+  const items = tabs.filter(t => inList(t) && CHAT_FILTERS[chatFilter](t) && (match(t.title, t.cwd, t.preview, project(t.projectId)?.name, groupName(project(t.projectId))) || inMessages(t))).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  let nodes = [];
+  if (!items.length) nodes = [el('div', { class: 'list-empty' }, q ? _('Keine Treffer in offenen Chats.') : chatFilter !== 'alle' ? _('Hier ist gerade nichts.') : pid === 'all' ? _('Noch keine Chats. Starte oben rechts einen neuen Chat.') : _('Noch keine Chats in diesem Projekt.'))];
+  else if (pid === 'all' && !looseOnly && listView() === 'ordner') nodes = [folderNodes(items)];
+  else {
+    const w = items.filter(waits), a = items.filter(t => works(t) && !waits(t)), done = items.filter(t => !works(t) && !waits(t));
+    const part = (title, list, cls = '') => (list.length ? [el('div', { class: 'list-section ' + cls }, title), el('div', { class: 'box' }, list.map(chatItem))] : []);
+    nodes = [...part(_('Wartet auf dich'), w, 'warn'), ...part(_('Arbeitet'), a), ...(w.length || a.length ? part(_('Fertig'), done.slice(0, doneMax)) : [el('div', { class: 'box' }, done.slice(0, doneMax).map(chatItem))])];
+    if (done.length > doneMax) nodes.push(el('button', { class: 'more', onclick: () => { doneMax += 100; renderList(); } }, _('{n} weitere anzeigen', { n: done.length - doneMax })));
+  }
+  if (q.length >= 2) nodes.push(el('button', { class: 'search-all', onclick: () => { view = 'history'; setSeg(); renderList(); } }, '🔎 ' + _('„{q}“ in allen Sitzungen suchen', { q })));
+  return nodes;
+}
 function renderList() {
   publishTabs();
   const q = $('#search').value.trim().toLowerCase();
@@ -981,28 +1046,8 @@ function renderList() {
   const match = (...s) => !q || s.some(x => (x || '').toLowerCase().includes(q));
   let nodes = [];
 
-  if (view === 'chats') {
-    const pid = activeProjectId();
-    // Suche: Titel, Ordner, Vorschau und der Text der Nachrichten offener Chats
-    const inMessages = t => q && t.items.some(it => (it.kind === 'me' || it.kind === 'ai') && (it.text || '').toLowerCase().includes(q));
-    const items = tabs.filter(t => tabInProject(t, pid) && (match(t.title, t.cwd, t.preview) || inMessages(t))).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-    nodes = items.map(t => {
-      const p = profileOf(t);
-      const pr = pid === 'all' ? project(t.projectId) : null;
-      const av = chatAvatar(t);
-      return el('div', { class: 'item' + (t.id === activeTabId ? ' active' : shownInPane(t.id) ? ' active-other' : ''), onclick: () => openTab(t.id),
-        oncontextmenu: e => openChatMenu(e, t), draggable: 'true', ondragstart: e => e.dataTransfer.setData('text/chat', t.id),
-        title: _('Konto: {name}', { name: p?.name || '?' }) + (pr ? '\n' + _('Projekt: {name}', { name: pr.name }) : '') + '\n' + _('Rechtsklick oder auf ein Projekt ziehen zum Verschieben') },
-        av,
-        el('div', { class: 'meta' },
-          el('div', { class: 'row1' }, el('span', { class: 'title' }, t.title || _('Neuer Chat')), el('span', { class: 'time' }, fmtTime(t.updated))),
-          el('div', { class: 'sub' }, t.host ? el('span', { class: 'host-tag' }, '🖥 ' + hostName(t.host) + ' · ') : t.deviceChat ? el('span', { class: 'host-tag' }, '📱 ' + t.deviceChat + ' · ') : '', t.preview || baseName(t.cwd))),
-        t.running ? el('span', { class: 'busy', title: _('arbeitet …') }) : bgRunning(t) ? el('span', { class: 'busy bg', title: _('Hintergrund-Aufgabe läuft …') }) : t.unread ? el('span', { class: 'unread' }) : null,
-        el('button', { class: 'close', title: _('Chat schließen'), onclick: e => { e.stopPropagation(); closeTab(t.id); } }, icon(ICONS.x)));
-    });
-    if (!nodes.length) nodes = [el('div', { class: 'list-empty' }, q ? _('Keine Treffer in offenen Chats.') : pid === 'all' ? _('Noch keine Chats. Klicke auf + für einen neuen Chat.') : _('Noch keine Chats in diesem Projekt. Klicke auf + oder ziehe einen Chat auf das Projekt links.'))];
-    if (q.length >= 2) nodes.push(el('button', { class: 'search-all', onclick: () => { view = 'history'; setSeg(); renderList(); } }, '🔎 ' + _('„{q}“ in allen Sitzungen suchen', { q })));
-  }
+  if (view === 'chats') nodes = chatNodes(q, match);
+  renderChips();
 
   if (view === 'favorites') {
     nodes = store.favorites.filter(f => match(f.name, f.path)).map(f =>
@@ -1079,32 +1124,6 @@ function groupLabel(ts) {
   return d.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 }
 
-// Nutzung: Limits aus rate_limit_event + Kosten aus result
-function renderUsage() {
-  const box = $('#usage');
-  const p = activeProfile();
-  const u = store.usage?.[p.id] || {};
-  const lim = u.limits;
-  const rows = [];
-  const bar = (label, util, resets) => {
-    const pct = Math.round((util || 0) * 100);
-    const cls = pct >= 90 ? 'crit' : pct >= 70 ? 'warn' : '';
-    rows.push(el('div', { class: 'u-row' }, el('span', { class: 'u-label' }, label),
-      el('span', { class: 'u-val', title: resets ? _('Zurückgesetzt: {t}', { t: new Date(resets * 1000).toLocaleString(locale()) }) : '' },
-        _('{n} %', { n: pct }) + (resets ? ' · ' + resetIn(resets) : ''))));
-    rows.push(el('div', { class: 'bar' }, el('i', { class: cls, style: `width:${Math.min(100, pct)}%` })));
-  };
-  const w = lim?.unifiedWindows;
-  if (w?.five_hour) bar(_('5-Stunden-Limit'), w.five_hour.utilization, w.five_hour.resetsAt);
-  if (w?.seven_day) bar(_('Wochenlimit'), w.seven_day.utilization, w.seven_day.resetsAt);
-  if (!w) rows.push(el('div', { class: 'u-row' }, el('span', { class: 'u-label' }, _('Limits')), el('span', { class: 'u-val muted' }, _('nach der ersten Nachricht'))));
-  const today = u.days?.[new Date().toISOString().slice(0, 10)] || 0;
-  rows.push(el('div', { class: 'u-row', title: _('Geschätzter API-Gegenwert laut Claude Code. Bei Abos zahlst du das nicht zusätzlich.') },
-    el('span', { class: 'u-label' }, _('Gegenwert heute / gesamt')),
-    el('span', { class: 'u-val' }, `$${today.toFixed(2)} / $${(u.costUsd || 0).toFixed(2)}`)));
-  rows.push(el('div', { class: 'brand' }, el('span', {}, `Swapline ${VERSION} · by`), el('img', { src: BRAND.logo(isDark()), alt: 'ARFEP' })));
-  box.replaceChildren(...rows);
-}
 function resetIn(sec) {
   const m = Math.max(0, Math.round((sec * 1000 - Date.now()) / 60000));
   if (m < 60) return _('in {m} Min', { m });
@@ -1128,9 +1147,9 @@ async function newChat(cwd) {
     if (!hostConnected(host) || !hs) return toast(_('Haupt-PC „{name}“ ist nicht verbunden', { name: hostName(host) }));
     if (!hs.scope.newChats) return toast(_('Neue Chats sind für dieses Gerät nicht freigegeben – nur die geteilten Chats im Verlauf.'));
   }
-  let profileId = host ? hostStores[host].activeProfileId || hostStores[host].profiles[0]?.id : store.activeProfileId;
-  if (cwd === undefined) { const picked = await pickFolderModal(host); if (picked === null) return; ({ cwd, profileId } = picked); }
-  const t = makeTab(host ? { cwd, profileId, host, projectId: null, hostProjectId: hostProjectFilter[host] || null, model: hostStores[host].settings.model, effort: hostStores[host].settings.effort, permissionMode: hostStores[host].settings.permissionMode } : { cwd, profileId });
+  let profileId = host ? hostStores[host].activeProfileId || hostStores[host].profiles[0]?.id : store.activeProfileId, projectId = null;
+  if (cwd === undefined) { const picked = await pickFolderModal(host); if (picked === null) return; ({ cwd, profileId, projectId } = picked); }
+  const t = makeTab(host ? { cwd, profileId, host, projectId: null, hostProjectId: hostProjectFilter[host] || null, model: hostStores[host].settings.model, effort: hostStores[host].settings.effort, permissionMode: hostStores[host].settings.permissionMode } : { cwd, profileId, ...(projectId ? { projectId } : {}) });
   tabs.push(t);
   view = 'chats'; setSeg();
   openTab(t.id);
@@ -1158,6 +1177,7 @@ function closeTab(id) {
   if (activeTabId === id) activeTabId = null;
   panes.forEach((p, j) => { if (j !== focusedPane && p.tabId === id) { p.tabId = null; withPane(p, renderChat); } });
   saveTabs(); renderList(); renderChat();
+  if (page === 'chat' && !panes.some((p, j) => paneTabId(p, j))) setPage('home');
 }
 
 const HISTORY_TURNS = 3, OLDER_TURNS = 5;
@@ -1176,15 +1196,16 @@ async function loadOlder(t) {
   if (t.id === activeTabId) renderMessages(fromBottom);
 }
 
-async function openTab(id) {
+async function openTab(id, show = true) {
+  if (show && page !== 'chat') setPage('chat');
   const other = panes.findIndex((p, j) => j !== focusedPane && p.tabId === id);
-  if (other >= 0) { focusPane(other); return; }
+  if (other >= 0) { focusPane(other); const o = currentTab(); if (o?.unread && show) { o.unread = false; renderList(); } return; }
   if (activeTabId !== id) stopSpeech(); // anderer Chat: Vorlesen beenden
   activeTabId = id;
   const t = currentTab();
   if (t) { lastOpened.all = t.id; if (t.projectId) lastOpened[t.projectId] = t.id; }
   if (t) {
-    t.unread = false;
+    if (show) t.unread = false;
     await attachMirror(t);
     if (!t.loaded && (!t.host || hostConnected(t.host))) {
       t.loaded = true;
@@ -1206,7 +1227,7 @@ async function openTab(id) {
     renderRail(); renderUsage();
   }
   saveTabs(); renderList(); renderChat();
-  $('#input').focus({ preventScroll: true });
+  if (show) $('#input').focus({ preventScroll: true });
 }
 
 function setSeg() { document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('active', b.dataset.view === view)); }
@@ -1948,10 +1969,10 @@ function scheduleStreamRender(t) {
 // Windows-Benachrichtigung (fertige Antwort, Rückfrage) – je nach Einstellung immer, nur wenn der Chat
 // nicht im Blick ist, oder nie; optional mit eigenem Ton. Klick holt Swapline nach vorne und öffnet den Chat.
 function notifyIfHidden(t, text) {
-  if (!shownInPane(t.id)) { t.unread = true; renderList(); }
+  if (!inSight(t.id)) { t.unread = true; renderList(); }
   if (t.deviceChat) return; // Chat eines Geräts: dort wird benachrichtigt, hier nur als ungelesen markiert
   const mode = store.settings.notify || 'background';
-  const inView = document.hasFocus() && shownInPane(t.id);
+  const inView = document.hasFocus() && inSight(t.id);
   if (!document.hasFocus()) api.attention(); // Taskleiste blinkt
   if (mode === 'off' || (mode === 'background' && inView)) return;
   // Benachrichtigung über den Hauptprozess (bleibt je nach Einstellung bis zum Klick stehen)
@@ -2185,7 +2206,7 @@ const LOCAL_COMMANDS = [
   { name: 'settings', description: N_('Einstellungen von Swapline'), run: () => openSettings() },
   { name: 'plugins', description: N_('Erweiterungen: Plugins installieren und verwalten'), run: () => openExtensions('installed') },
   { name: 'skills', description: N_('Skills und Befehle dieses Kontos anzeigen'), run: () => openExtensions('skills') },
-  { name: 'resume', description: N_('Frühere Sitzung fortsetzen (Verlauf)'), run: () => { view = 'history'; setSeg(); renderList(); $('#search')?.focus(); } },
+  { name: 'resume', description: N_('Frühere Sitzung fortsetzen (Verlauf)'), run: () => { openHistory(); $('#search').focus(); } },
   { name: 'export', description: N_('Chat als Markdown-Datei speichern – mit allen Details'), run: () => exportChat() },
   { name: 'summary', description: N_('Claude fasst den Chat zusammen (Ziel, Ergebnisse, Dateien, offene Punkte)'), run: () => summaryChat() },
 ];
@@ -2430,10 +2451,12 @@ async function changeTab(patch, note, t = currentTab()) {
 
 // ---------- Modals ----------
 function modal(cls, title, ...body) {
+  const full = FULL_PAGES.includes(cls);
+  if (full) { closeMenus(); $('#projects-pop').hidden = true; }
   const close = () => root.replaceChildren();
   const root = $('#modal-root');
-  const bg = el('div', { class: 'modal-bg', onmousedown: e => { if (e.target === bg) close(); } },
-    el('div', { class: 'modal ' + cls }, el('h2', {}, title, el('button', { class: 'x', onclick: close, title: _('Schließen') }, '×')), ...body));
+  const bg = el('div', { class: 'modal-bg' + (full ? ' full' : ''), onmousedown: e => { if (e.target === bg && !full) close(); } },
+    el('div', { class: 'modal ' + cls }, full ? pageTabs(cls) : null, el('h2', {}, title, el('button', { class: 'x', onclick: close, title: _('Schließen') }, '×')), ...body));
   root.replaceChildren(bg);
   return { close, root: bg.firstChild };
 }
@@ -2444,7 +2467,13 @@ function pickFolderModal(host = null) {
   return new Promise(resolve => {
     let done = false;
     let profileId = hs ? hs.activeProfileId || hs.profiles[0]?.id : store.activeProfileId;
-    const finish = cwd => { if (done) return; done = true; m.close(); resolve({ cwd, profileId }); };
+    const finish = cwd => { if (done) return; done = true; m.close(); resolve({ cwd, profileId, projectId }); };
+    // Aus „Alle Chats“: Projekt gleich mitwählen; hat es einen festen Ordner, startet der Chat sofort dort
+    let projectId = null;
+    const projs = !host && activeProjectId() === 'all' ? store.projects || [] : [];
+    const pq = el('input', { type: 'text', class: 'np-filter', placeholder: _('Projekt oder Gruppe') }), pBox = el('div', { class: 'np' });
+    const drawProjs = () => { const q = pq.value.trim().toLowerCase(); fill(pBox, projs.filter(p => (p.name + ' ' + groupName(p)).toLowerCase().includes(q)).map(p => el('button', { class: 'np-p' + (projectId === p.id ? ' sel' : ''), title: p.cwd || _('ohne festen Ordner'), onclick: () => { projectId = projectId === p.id ? null : p.id; if (projectId && p.cwd) return finish(p.cwd); drawProjs(); } }, avatar(p, 'xs'), el('span', {}, p.name), el('small', {}, groupName(p))))); };
+    pq.oninput = drawProjs; drawProjs();
     const chips = el('div', { class: 'acc-chips' });
     const drawChips = () => chips.replaceChildren(...hostProfiles(host).map(x => el('button', {
       class: 'acc-chip' + (x.id === profileId ? ' sel' : ''), title: status[pkey(host, x.id)]?.email || '',
@@ -2453,6 +2482,7 @@ function pickFolderModal(host = null) {
     drawChips();
     const m = modal('pickfolder', host ? _('Neuer Chat auf „{name}“', { name: hostName(host) }) : _('Neuer Chat'),
       el('div', { class: 'hint' }, _('Mit welchem Konto?')), chips,
+      projs.length ? el('div', { class: 'hint' }, _('In welchem Projekt? (optional)')) : null, projs.length > 8 ? pq : null, projs.length ? pBox : null,
       el('div', { class: 'hint' }, !host && project(activeProjectId()) ? _('Projekt: {name} – in welchem Ordner soll Claude arbeiten?', { name: project(activeProjectId()).name }) : _('In welchem Ordner soll Claude arbeiten?')),
       el('div', { class: 'pick' },
         host && hostProjectFilter[host] && hs.projects?.find(x => x.id === hostProjectFilter[host])?.cwd ? (() => { const hp = hs.projects.find(x => x.id === hostProjectFilter[host]); return el('button', { class: 'proj-folder', onclick: () => finish(hp.cwd) }, avatar(hp, 'sm'), el('div', {}, _('Projektordner'), el('small', {}, hp.cwd))); })() : null,
@@ -2461,7 +2491,7 @@ function pickFolderModal(host = null) {
         // Fernzugriff: Ordner des Haupt-PCs zur Auswahl (ein Datei-Dialog dort ginge ins Leere)
         ...(hs ? (hs.allowedFolders || []).filter(p => !favorites.some(f => f.path === p)).slice(0, 40).map(p => el('button', { onclick: () => finish(p) }, el('div', { class: 'folder-ic' }, icon(ICONS.folder)), el('div', {}, baseName(p), el('small', {}, p))))
           : [el('button', { onclick: async () => { const d = await api.pickFolder(); if (d) finish(d); } }, el('div', { class: 'folder-ic' }, icon(ICONS.folder)), el('div', {}, _('Ordner auswählen …'), el('small', {}, _('beliebiges Projekt'))))]),
-        hs?.scope.limited ? null : el('button', { onclick: () => finish('') }, el('div', { class: 'folder-ic' }, '~'), el('div', {}, _('Ohne Projekt'), el('small', {}, _('im Benutzerordner'))))));
+        hs?.scope.limited ? null : el('button', { onclick: () => finish('') }, el('div', { class: 'folder-ic' }, '~'), el('div', {}, _('Ohne festen Ordner'), el('small', {}, _('im Benutzerordner'))))));
     // Schließen über × oder Hintergrund = abbrechen
     new MutationObserver((_, obs) => { if (!$('.modal.pickfolder')) { obs.disconnect(); if (!done) { done = true; resolve(null); } } }).observe($('#modal-root'), { childList: true });
   });
@@ -2469,7 +2499,7 @@ function pickFolderModal(host = null) {
 
 function openAccounts() {
   modal('accounts', _('Konten'),
-    el('div', { class: 'hint' }, _('Jedes Konto hat einen eigenen Konfigurationsordner. Du meldest dich einmal an und kannst danach mit einem Klick links in der Leiste wechseln.')),
+    el('div', { class: 'hint' }, _('Jedes Konto hat einen eigenen Konfigurationsordner. Du meldest dich einmal an und kannst danach unten links mit einem Klick wechseln.')),
     el('div', { id: 'acc-list' }),
     el('div', { class: 'row', style: 'margin-top:14px' },
       el('button', { class: 'primary', onclick: openAddProfile }, _('+ Konto hinzufügen')),
@@ -2774,15 +2804,31 @@ function openSettings() {
     el('button', { class: 'ghost', onclick: async () => { const r = await api.pickClaude(); store = r; if (r.rejected) toast(r.rejected); drawPath(); } }, _('Wählen …')),
     store.settings.claudePath ? el('button', { class: 'ghost', onclick: async () => { store = await api.setSettings({ claudePath: '' }); drawPath(); } }, _('Automatisch')) : null);
   drawPath();
+  const sect = (title, ...rows) => [el('h3', {}, title), el('div', { class: 'box' }, rows)];
+  const accents = { blau: _('Blau'), gruen: _('Grün'), violett: _('Violett'), grau: _('Grau') };
+  const accentRow = el('div', { class: 'accs' }, ACCENTS.map(k => el('button', { style: `background:var(--a-${k})`, title: accents[k], 'aria-label': accents[k], 'aria-pressed': String(accent() === k), onclick: e => { uiSet('accent', k); applyAccent(); accentRow.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } })));
   modal('settings', _('Einstellungen'),
+    ...sect(_('Aussehen'),
     el('label', { class: 'field' }, el('span', {}, _('Sprache')), langSel),
     el('label', { class: 'field' }, el('span', {}, _('Darstellung')), sel('theme', [['system', _('Wie System')], ['light', _('Hell')], ['dark', _('Dunkel')]])),
+    el('div', { class: 'field' }, el('span', {}, _('Akzentfarbe')), accentRow),
+    ...xmasRows()),
+    ...sect(_('Neue Chats'),
     el('label', { class: 'field' }, el('span', {}, _('Modell für neue Chats')), modelSel),
     el('label', { class: 'field' }, el('span', {}, _('Aufwand für neue Chats')), sel('effort', [['', _('Standard') + (defEff ? ' · ' + effortName(defEff) : ' ' + _('(laut Konto)'))], ...Object.keys(EFFORT_LABEL).map(k => [k, effortName(k)])])),
     el('p', { class: 'hint' }, _('„Standard“ richtet sich nach dem Konto: Modell laut Claude-Empfehlung, Aufwand laut effortLevel in den Claude-Einstellungen des Kontos.')),
     (() => { const cb = el('input', { type: 'checkbox', checked: store.settings.helpers === true }); cb.onchange = async () => { store = await api.setSettings({ helpers: cb.checked }); toast(_('Gilt für neu gestartete Chats')); };
       return el('div', {}, el('label', { class: 'row', style: 'margin:6px 0 2px' }, cb, _('Kleine Aufgaben an günstigere Modelle abgeben')),
         el('p', { class: 'hint' }, _('Claude gibt leichte Aufgaben (Tests laufen lassen, suchen, Logs zusammenfassen) an Haiku und mittlere (kleine Änderungen, einfache Tests) an Sonnet ab – das spart Nutzung des großen Modells. Gleiches Konto und gleiche Rückfragen wie im Chat.'))); })(),
+    el('label', { class: 'field' }, el('span', {}, _('Berechtigungen für neue Chats')), sel('permissionMode', [['default', _('Nachfragen')], ['acceptEdits', _('Änderungen erlauben')], ['plan', _('Nur planen')], ['bypassPermissions', _('Alles erlauben (--dangerously-skip-permissions)')]])),
+    store.bypassAcknowledged ? el('div', { class: 'row' },
+      el('span', { class: 'hint', style: 'flex:1' }, _('Die Warnung zu „Alles erlauben“ wurde bestätigt und erscheint nicht mehr.')),
+      el('button', { class: 'ghost', onclick: async e => { store = await api.resetBypassWarning(); e.target.closest('.row').remove(); toast(_('Warnung erscheint beim nächsten Mal wieder')); } }, _('Wieder anzeigen'))) : null),
+    ...sect(_('Chat'),
+    (() => { const cb = el('input', { type: 'checkbox', checked: emojiOn() }); cb.onchange = async () => { store = await api.setSettings({ emoji: cb.checked }); renderMessages(); };
+      return el('label', { class: 'row', style: 'margin:6px 0 10px' }, cb, _('Smileys in Emojis umwandeln (:D → 😄, ;) → 😉, <3 → ❤️)')); })(),
+    el('label', { class: 'field' }, el('span', {}, _('Werkzeug-Aufrufe im Chat (Befehle, Lesen, Bearbeiten …)')), sel('toolView', [['all', _('Alle anzeigen')], ['compact', _('Kompakt – zu einer Zeile zusammengefasst')], ['hidden', _('Ausblenden – nur Nachrichten und Antworten')]]))),
+    ...sect(_('Vorlesen'),
     (() => {
       const vs = speechSynthesis.getVoices();
       const voice = el('select', {}, el('option', { value: '' }, _('Automatisch (Sprache der Oberfläche)')), ...vs.map(v => el('option', { value: v.name, selected: store.settings.voice === v.name }, `${v.name} (${v.lang})`)));
@@ -2795,14 +2841,8 @@ function openSettings() {
         el('div', { class: 'row' }, el('span', { class: 'hint', style: 'width:70px' }, _('Stimme')), voice, test),
         el('div', { class: 'row' }, el('span', { class: 'hint', style: 'width:70px' }, _('Tempo')), rate),
         el('p', { class: 'hint' }, _('Windows-Stimmen, offline. Weitere Stimmen: Windows-Einstellungen → Zeit und Sprache → Sprache → Sprachpaket mit „Sprachausgabe“. 🎙 oben im Chat startet den Gesprächsmodus.')));
-    })(),
-    el('label', { class: 'field' }, el('span', {}, _('Berechtigungen für neue Chats')), sel('permissionMode', [['default', _('Nachfragen')], ['acceptEdits', _('Änderungen erlauben')], ['plan', _('Nur planen')], ['bypassPermissions', _('Alles erlauben (--dangerously-skip-permissions)')]])),
-    store.bypassAcknowledged ? el('div', { class: 'row' },
-      el('span', { class: 'hint', style: 'flex:1' }, _('Die Warnung zu „Alles erlauben“ wurde bestätigt und erscheint nicht mehr.')),
-      el('button', { class: 'ghost', onclick: async e => { store = await api.resetBypassWarning(); e.target.closest('.row').remove(); toast(_('Warnung erscheint beim nächsten Mal wieder')); } }, _('Wieder anzeigen'))) : null,
-    (() => { const cb = el('input', { type: 'checkbox', checked: emojiOn() }); cb.onchange = async () => { store = await api.setSettings({ emoji: cb.checked }); renderMessages(); };
-      return el('label', { class: 'row', style: 'margin:6px 0 10px' }, cb, _('Smileys in Emojis umwandeln (:D → 😄, ;) → 😉, <3 → ❤️)')); })(),
-    el('label', { class: 'field' }, el('span', {}, _('Werkzeug-Aufrufe im Chat (Befehle, Lesen, Bearbeiten …)')), sel('toolView', [['all', _('Alle anzeigen')], ['compact', _('Kompakt – zu einer Zeile zusammengefasst')], ['hidden', _('Ausblenden – nur Nachrichten und Antworten')]])),
+    })()),
+    ...sect(_('Benachrichtigungen'),
     el('label', { class: 'field' }, el('span', {}, _('Benachrichtigung bei fertiger Antwort')), sel('notify', [['background', _('Wenn der Chat nicht im Blick ist (Standard)')], ['always', _('Immer')], ['off', _('Aus')]])),
     el('div', { class: 'row' },
       el('label', { class: 'field', style: 'flex:1;margin:0' }, el('span', {}, _('Ton')), soundSelect()),
@@ -2810,7 +2850,8 @@ function openSettings() {
       el('button', { class: 'ghost', style: 'align-self:flex-end', title: _('Benachrichtigung und Ton jetzt ausprobieren'), onclick: () => {
         api.notify({ title: 'Swapline', body: _('So sieht eine Benachrichtigung aus.'), silent: soundSetting() !== 'system' });
         playSound();
-      } }, _('Testen'))),
+      } }, _('Testen')))),
+    ...sect(_('Updates'),
     el('div', { class: 'field' }, el('span', { class: 'hint' }, _('Pfad zu Claude Code (claude.exe)')), path),
     el('div', { class: 'row' },
       el('label', { class: 'field', style: 'flex:1;margin:0' }, el('span', {}, _('Updates')), (() => {
@@ -2827,8 +2868,8 @@ function openSettings() {
       el('p', { class: 'hint', id: 'cc-info', style: 'flex:1;margin:0' }, ccText()),
       el('button', { id: 'cc-check', class: 'ghost', disabled: ['checking', 'installing'].includes(ccInfo.status), onclick: () => api.claudeUpdate.check() }, _('Claude Code prüfen')),
       el('button', { id: 'cc-install', class: 'primary', title: CC_HINT(), hidden: ccInfo.status !== 'available', onclick: installClaudeUpdate }, _('Aktualisieren'))) : null,
-    api.claudeUpdate ? el('p', { class: 'hint' }, _('Für Claude Code fragt Swapline bei Anthropic (downloads.claude.ai) nur die neueste Versionsnummer ab.') + ' ' + CC_HINT()) : null,
-    el('div', { class: 'about' },
+    api.claudeUpdate ? el('p', { class: 'hint' }, _('Für Claude Code fragt Swapline bei Anthropic (downloads.claude.ai) nur die neueste Versionsnummer ab.') + ' ' + CC_HINT()) : null),
+    ...sect(_('Über Swapline'), el('div', { class: 'about' },
       el('img', { src: BRAND.logo(isDark()), alt: 'ARFEP' }),
       el('div', {},
         el('p', {}, el('b', {}, `Swapline ${VERSION}`), ' – Open Source (MIT)'),
@@ -2836,7 +2877,7 @@ function openSettings() {
         el('p', {}, el('a', { href: BRAND.website, style: 'color:var(--accent)' }, 'arfep.de'), ' · ',
           el('a', { href: BRAND.contact, style: 'color:var(--accent)' }, _('IT-Hilfe anfragen')), ' · ',
           el('a', { href: BRAND.repo, style: 'color:var(--accent)' }, 'GitHub')))),
-    el('p', { class: 'hint' }, _('Inoffizielles Projekt, nicht mit Anthropic verbunden. „Claude“ ist eine Marke von Anthropic.')));
+    el('p', { class: 'hint' }, _('Inoffizielles Projekt, nicht mit Anthropic verbunden. „Claude“ ist eine Marke von Anthropic.'))));
 }
 
 // ---------- Fernzugriff ----------
@@ -3029,7 +3070,7 @@ function drawRemote() {
     el('h3', { style: 'margin-top:16px' }, _('Mit einem Haupt-PC verbinden')),
     ...r.hosts.filter(x => x.kind !== 'ssh').map(x => el('div', { class: 'dev-row' }, el('span', { class: 'dot' + (x.state === 'connected' ? ' on' : '') }),
       el('div', { class: 'grow' }, el('b', {}, x.name), el('small', {}, `${x.address}:${x.port}` + (x.relay ? ' · ' + _('Vermittler') : '') + ' · ' + (x.state === 'connected' ? (x.via === 'relay' ? _('verbunden über Vermittler') : _('verbunden')) : x.state === 'connecting' || x.state === 'reconnecting' ? _('verbinde …') : _('nicht verbunden')))),
-      el('button', { class: 'primary', onclick: () => { $('#modal-root').replaceChildren(); switchProject('host:' + x.id); } }, _('Chats zeigen')),
+      el('button', { class: 'primary', onclick: () => { $('#modal-root').replaceChildren(); showHost(x.id); } }, _('Chats zeigen')),
       el('button', { class: 'ghost danger', onclick: async () => {
         if (!confirm(_('Haupt-PC „{name}“ entfernen?', { name: x.name }))) return;
         remoteState = await api.remote.hostRemove(x.id);
@@ -3060,7 +3101,7 @@ function sshSection(r) {
       const ed = el('textarea', { rows: '2', style: 'width:100%' }); ed.value = (x.folders || []).join('\n');
       return el('div', { class: 'dev-row', style: 'flex-wrap:wrap' }, el('span', { class: 'dot' + (x.state === 'connected' ? ' on' : '') }),
         el('div', { class: 'grow' }, el('b', {}, x.name), el('small', {}, `${x.address}:${x.port} · ` + stateText(x))),
-        el('button', { class: 'primary', onclick: () => { $('#modal-root').replaceChildren(); switchProject('host:' + x.id); } }, _('Chats zeigen')),
+        el('button', { class: 'primary', onclick: () => { $('#modal-root').replaceChildren(); showHost(x.id); } }, _('Chats zeigen')),
         el('button', { class: 'ghost', onclick: async () => { await api.remote.ssh.test(x.id.slice(4)); } }, _('Prüfen')),
         el('button', { class: 'ghost', title: _('Öffnet ein Terminal-Fenster mit „claude auth login“ auf dem Server'), onclick: () => api.remote.ssh.terminal(x.id.slice(4), true) }, _('Claude anmelden')),
         el('button', { class: 'ghost', onclick: () => api.remote.ssh.terminal(x.id.slice(4), false) }, _('Terminal öffnen')),
@@ -3178,6 +3219,17 @@ function openBeside(id) {
   openTab(id);
 }
 $('#btn-new-chat').onclick = () => newChat();
+$('#btn-projects').onclick = () => toggleProjectsPop();
+$('#btn-projects').ondragenter = e => { if ([...e.dataTransfer.types].includes('text/chat')) toggleProjectsPop(true); }; // Chat auf ein Projekt ziehen
+$('#projects-filter').oninput = renderRail;
+$('#projects-search').oninput = renderProjectsPage;
+$('#btn-all-projects').onclick = () => setPage('projects');
+$('#btn-new-group').onclick = () => openGroupForm();
+$('#btn-new-project').onclick = () => openProjectForm();
+$('#btn-search').onclick = openPalette;
+$('#btn-menu').onclick = openMainMenu;
+$('#btn-back').onclick = () => showProject('all');
+document.querySelectorAll('#list-view button').forEach(b => b.onclick = () => { uiSet('listView', b.dataset.lv); renderList(); });
 $('#btn-add-project').onclick = () => {
   if ($('#add-menu')) return closeMenus();
   const hv = hostOfView(activeProjectId());
@@ -3185,21 +3237,18 @@ $('#btn-add-project').onclick = () => {
   const r = $('#btn-add-project').getBoundingClientRect();
   document.body.append(el('div', { class: 'popmenu', id: 'add-menu', style: `left:${r.right + 10}px; top:${r.top}px` },
     el('button', { class: 'pm-item', onclick: () => { closeMenus(); openProjectForm(); } }, el('span', { class: 'pm-ic' }, '+'), _('Neues Projekt …')),
-    el('button', { class: 'pm-item', onclick: () => { closeMenus(); openGroupForm(); } }, el('span', { class: 'pm-ic' }, icon(ICONS.folder)), _('Neuer Ordner …')),
+    el('button', { class: 'pm-item', onclick: () => { closeMenus(); openGroupForm(); } }, el('span', { class: 'pm-ic' }, icon(ICONS.folder)), _('Neue Gruppe …')),
     ...(hv && hostStores[hv]?.canEditProjects ? [el('div', { class: 'pm-sep' }),
       el('button', { class: 'pm-item', onclick: () => { closeMenus(); openHostProjectForm(hv); } }, el('span', { class: 'pm-ic' }, '🖥'), _('Neues Projekt auf „{name}“ …', { name: hostName(hv) })),
-      el('button', { class: 'pm-item', onclick: () => { closeMenus(); openHostGroupForm(hv); } }, el('span', { class: 'pm-ic' }, '🖥'), _('Neuer Ordner auf „{name}“ …', { name: hostName(hv) }))] : [])));
+      el('button', { class: 'pm-item', onclick: () => { closeMenus(); openHostGroupForm(hv); } }, el('span', { class: 'pm-ic' }, '🖥'), _('Neue Gruppe auf „{name}“ …', { name: hostName(hv) }))] : [])));
 };
-$('#rail-all').onclick = () => switchProject('all');
+$('#rail-all').onclick = () => showProject('all');
 $('#rail-all').ondragover = e => { if ([...e.dataTransfer.types].includes('text/chat')) { e.preventDefault(); e.currentTarget.classList.add('drop'); } };
 $('#rail-all').ondragleave = e => e.currentTarget.classList.remove('drop');
 $('#rail-all').ondrop = e => { e.preventDefault(); e.currentTarget.classList.remove('drop'); const id = e.dataTransfer.getData('text/chat'); if (id) moveChatToProject(id, 'all'); };
 $('#btn-account').onclick = () => ($('#account-menu') ? closeMenus() : openAccountMenu());
 $('#btn-project-edit').onclick = () => { const pr = project(activeProjectId()); if (pr) openProjectForm(pr); };
-$('#btn-settings').onclick = openSettings;
-$('#btn-extensions').onclick = () => openExtensions();
-$('#btn-remote').onclick = () => openRemote();
-$('#search').oninput = renderList;
+$('#search').oninput = () => { doneMax = DONE_STEP; renderList(); };
 document.querySelectorAll('#seg button').forEach(b => b.onclick = () => { view = b.dataset.view; setSeg(); renderList(); });
 // Anhänge: Knopf, Einfügen (Strg+V mit Bild) und Ziehen ins Fenster
 // Chat umbenennen: Titel oben direkt bearbeiten (Enter speichert, Esc bricht ab). Gilt in Swapline;
@@ -3223,9 +3272,12 @@ function renameChat() {
 }
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); newChat(); }
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
   if (e.key === 'Escape') {
+    if ($('.popmenu')) return closeMenus();
+    if (!$('#projects-pop').hidden) { $('#projects-pop').hidden = true; return; }
     if ($('#modal-root').children.length) return $('#modal-root').replaceChildren();
-    const t = currentTab(); if (t?.running) tapi(t).session.interrupt(t.id);
+    const t = currentTab(); if (page === 'chat' && t?.running) tapi(t).session.interrupt(t.id);
   }
   if (e.ctrlKey && /^[1-9]$/.test(e.key)) { const p = store.profiles[+e.key - 1]; if (p) switchProfile(p.id); }
 });
@@ -3257,8 +3309,10 @@ document.addEventListener('keydown', e => {
   lastOpened = saved.lastOpened || {};
   renderRail(); renderList(); renderUsage();
   api.remote.info().then(r => { remoteState = r; renderRail(); for (const h of r.hosts) if (h.state === 'connected') refreshHost(h.id); });
-  if (activeTabId) openTab(activeTabId); else renderChat();
+  if (activeTabId) openTab(activeTabId); else { renderChat(); setPage('home'); }
   refreshStatus();
+  startXmas();
+  setTimeout(() => refreshLimits(true), 5000);
   for (const p of store.profiles) loadModels(p.id).then(() => { const t = currentTab(); if (t?.profileId === p.id) renderChatChip(t); });
   if (Notification.permission === 'default') Notification.requestPermission().catch(() => {});
 })();

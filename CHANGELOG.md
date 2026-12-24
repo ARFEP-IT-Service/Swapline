@@ -7,6 +7,19 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.29.0] – 2026-12-24
+
+- Neu: **komplett neue Oberfläche** mit schwebenden Leisten. Oben: „Alle Chats“, Projekte (mit Suche und Gruppen), angeheftete
+  Projekte, Suche und Menü. Unten: Konto mit Verbrauch und die Chats, die gerade warten oder arbeiten.
+- Neu: **Alle Chats** nach „Wartet auf dich“, „Arbeitet“ und „Fertig“ sortiert, mit Filtern, als Liste oder nach Ordnern.
+- Neu: eigene **Projektseite**, **Symbole für Projekte** (statt Bild oder Initialen) und Projekte oben anheften.
+- Neu: **Suche mit Strg+K** über Chats, Projekte und Seiten.
+- Neu: **Verbrauch aller Konten** (5 Stunden, Woche) mit einem Klick unten links; gelb ab 80 %, rot ab 95 %. Er frischt sich
+  alle 5 Minuten selbst auf, ohne Nachricht an Claude – nur bei Konten mit normaler Anmeldung, nicht mit Token.
+- Neu: Akzentfarbe wählbar (Blau, Grün, Violett, Grau); Konten, Fernzugriff, Erweiterungen und Einstellungen als ganze Seiten.
+- Neu: **Weihnachtsdeko** vom 1. Dezember bis 6. Januar, in den Einstellungen ganz oder einzeln abschaltbar.
+- Geändert: Projekt-„Ordner“ heißen jetzt „Gruppen“. Beim neuen Chat lässt sich das Projekt gleich mitwählen.
+
 ## [0.28.1] – 2026-12-24
 
 - Behoben: Nach einem Update von Claude Code konnte „Standard“ bis zum nächsten Neustart das alte Modell zeigen (z. B.

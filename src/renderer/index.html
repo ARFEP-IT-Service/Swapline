@@ -6,59 +6,75 @@
   <title>Swapline</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-page="home">
   <div id="app">
-    <!-- Projektleiste -->
-    <nav id="rail">
-      <button class="rail-profile rail-all" id="rail-all" title="Allgemein – alle Chats">
-        <div class="avatar globe"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg></div>
-      </button>
-      <div class="rail-sep"></div>
+    <!-- Leisten oben -->
+    <header id="top">
+      <nav class="isl tl" id="rail">
+        <svg class="logo" viewBox="40 46 176 170"><path d="M62 56H194Q206 56 206 68V99L50 146V68Q50 56 62 56Z"/><path d="M206 112V164Q206 176 194 176H116L68 210 74 176H62Q50 176 50 164V159Z"/></svg>
+        <button id="rail-all" title="Alle Chats zeigen" data-i18n>Alle Chats</button>
+        <button id="btn-projects" title="Projekte und Gruppen"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span data-i18n>Projekte</span><svg class="chv" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+        <i class="vr" id="top-sep"></i>
+        <div id="pins"></div>
+      </nav>
+      <nav class="isl tr">
+        <button id="btn-search" title="Suchen (Strg+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span data-i18n>Suchen</span> <kbd data-i18n>Strg+K</kbd></button>
+        <button id="btn-menu" title="Menü" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      </nav>
+    </header>
+
+    <!-- Projekte-Menü (eigene Projekte, Gruppen und die Projekte anderer PCs) -->
+    <div id="projects-pop" hidden>
+      <input id="projects-filter" type="search" placeholder="Projekt oder Gruppe">
       <div id="rail-scroll">
         <div id="rail-projects"></div>
-        <button class="rail-btn" id="btn-add-project" title="Neues Projekt oder Ordner">+</button>
         <div class="rail-sep" id="rail-hosts-sep" hidden></div>
         <div id="rail-hosts"></div>
       </div>
-      <button class="rail-btn icon" id="btn-remote" title="Fernzugriff">
-        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-      </button>
-      <button class="rail-btn icon" id="btn-extensions" title="Erweiterungen (Plugins, Skills)">
-        <svg viewBox="0 0 24 24"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3h7Z"/></svg>
-      </button>
-      <button class="rail-account" id="btn-account" title="Konto wechseln"></button>
-      <button class="rail-btn icon" id="btn-settings" title="Einstellungen">
-        <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
-      </button>
-    </nav>
+      <div class="pop-foot">
+        <button id="btn-all-projects" class="ghost" data-i18n>Alle Projekte und Gruppen</button>
+        <button id="btn-add-project" class="ghost" title="Neues Projekt oder neue Gruppe">+</button>
+      </div>
+    </div>
 
-    <!-- Seitenleiste -->
-    <aside id="sidebar">
+    <!-- Chatliste: alle Chats, ein Projekt oder ein anderer PC -->
+    <section id="sidebar" class="page">
       <header id="profile-head">
+        <button class="icon-btn" id="btn-back" title="Zurück zu allen Chats" hidden><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
         <div class="avatar lg" id="ph-avatar"></div>
         <div class="ph-text">
-          <div id="ph-name"></div>
+          <h1 id="ph-name"></h1>
           <div id="ph-sub" class="muted"></div>
         </div>
-        <button class="icon-btn" id="btn-project-edit" title="Projekt bearbeiten" hidden>
-          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>
-        </button>
+        <div class="switch" id="list-view">
+          <button data-lv="liste"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span data-i18n>Liste</span></button>
+          <button data-lv="ordner"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span data-i18n>Ordner</span></button>
+        </div>
+        <button class="ghost" id="btn-project-edit" title="Projekt bearbeiten" hidden data-i18n>Bearbeiten</button>
+        <button id="btn-new-chat" class="primary" title="Neuer Chat (Strg+N)" data-i18n>Neuer Chat</button>
       </header>
       <div id="host-projects" hidden></div>
       <div class="side-actions">
         <input id="search" type="search" placeholder="Suchen …">
-        <button id="btn-new-chat" class="primary" title="Neuer Chat (Strg+N)">
-          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-        </button>
-      </div>
-      <div class="seg" id="seg">
-        <button data-view="chats" class="active" data-i18n>Chats</button>
-        <button data-view="favorites" data-i18n>Favoriten</button>
-        <button data-view="history" data-i18n>Verlauf</button>
+        <div class="chips" id="chips"></div>
+        <div class="chips" id="seg">
+          <button data-view="chats" class="active" data-i18n>Chats</button>
+          <button data-view="favorites" data-i18n>Favoriten</button>
+          <button data-view="history" data-i18n>Verlauf</button>
+        </div>
       </div>
       <div id="list"></div>
-      <section id="usage"></section>
-    </aside>
+    </section>
+
+    <!-- Alle Projekte und Gruppen -->
+    <section id="projects-page" class="page">
+      <header class="page-head"><h1 data-i18n>Projekte</h1>
+        <button class="ghost" id="btn-new-group" data-i18n>Neue Gruppe</button>
+        <button class="primary" id="btn-new-project" data-i18n>Neues Projekt</button>
+      </header>
+      <div class="side-actions"><input id="projects-search" type="search" placeholder="Projekt oder Gruppe"><div class="chips" id="projects-chips"></div></div>
+      <div id="projects-list"></div>
+    </section>
 
     <!-- Chat -->
     <main id="chat">
@@ -108,6 +124,13 @@
         </div>
       </div>
     </main>
+
+    <!-- Leiste unten: Konto mit Verbrauch, laufende Chats -->
+    <footer id="bottom">
+      <button class="isl use" id="btn-account" title="Konten und Verbrauch" aria-haspopup="true"></button>
+      <nav class="isl" id="dock"></nav>
+      <i class="bottom-gap"></i>
+    </footer>
   </div>
 
   <div id="modal-root"></div>
@@ -119,6 +142,8 @@
   <script src="i18n-tr.js"></script>
   <script src="risk.js"></script>
   <script src="emoji.js"></script>
+  <script src="shell.js"></script>
+  <script src="xmas.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

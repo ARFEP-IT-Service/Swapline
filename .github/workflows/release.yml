@@ -57,7 +57,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
           cargo test --manifest-path rust/swapline-desktop/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
-          foreach ($t in 'ui', 'security', 'migrate', 'remote') { node tests/run.js $t; if ($LASTEXITCODE -ne 0) { throw "UI tests ($t) failed" } }
+          foreach ($t in 'ui', 'design', 'security', 'migrate', 'remote') { node tests/run.js $t; if ($LASTEXITCODE -ne 0) { throw "UI tests ($t) failed" } }
 
       - name: Build installer and ZIP
         shell: pwsh

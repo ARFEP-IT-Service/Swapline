@@ -55,7 +55,7 @@ pub async fn search(a: &Value) -> Value {
     }).await.unwrap_or(json!([]))
 }
 // ISO-Zeit (2026-12-13T10:20:30.123Z) → Millisekunden
-fn parse_iso(s: &str) -> Option<f64> {
+pub fn parse_iso(s: &str) -> Option<f64> {
     let b = s.as_bytes();
     if b.len() < 19 { return None; }
     let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();

@@ -123,6 +123,60 @@ async fn probe_models(profile: &Value) -> Value {
     out["commands"] = json!(commands);
     out
 }
+// Limits (5 Stunden, Woche) ohne Nachricht an Claude: Claude Code beantwortet die Steuer-Anfrage `get_usage` selbst (keine Tokens).
+// Bewusst mit der normalen Anmeldung statt mit dem Token aus der Umgebung – dem fehlt das Recht, Limits zu lesen.
+fn limits_from(r: &Value) -> Option<Value> {
+    let mut w = serde_json::Map::new();
+    for l in r.pointer("/rate_limits/limits")?.as_array()? {
+        let key = match l["kind"].as_str() { Some("session") => "five_hour", Some("weekly_all") => "seven_day", _ => continue };
+        let Some(pct) = l["percent"].as_f64().filter(|p| p.is_finite()) else { continue };
+        let reset = l["resets_at"].as_str().and_then(crate::history::parse_iso).map(|ms| (ms / 1000.0) as i64);
+        w.insert(key.into(), json!({ "utilization": pct.clamp(0.0, 100.0) / 100.0, "resetsAt": reset }));
+    }
+    if w.is_empty() { None } else { Some(json!({ "unifiedWindows": w })) }
+}
+async fn probe_limits(profile: &Value) -> Option<Value> {
+    let exe = exe()?;
+    let args: Vec<String> = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence"].iter().map(|s| s.to_string()).collect();
+    let mut c = command(&exe, &args, Some(profile), false);
+    c.env_remove("CLAUDE_CODE_OAUTH_TOKEN").current_dir(home()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+    let mut child = c.spawn().ok()?;
+    let mut stdin = child.stdin.take()?;
+    let _ = stdin.write_all(b"{\"type\":\"control_request\",\"request_id\":\"init\",\"request\":{\"subtype\":\"initialize\"}}\n{\"type\":\"control_request\",\"request_id\":\"usage\",\"request\":{\"subtype\":\"get_usage\"}}\n").await;
+    let mut lines = BufReader::new(child.stdout.take()?).lines();
+    let found = tokio::time::timeout(Duration::from_secs(45), async {
+        while let Ok(Some(line)) = lines.next_line().await {
+            let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
+            if m["type"] == "control_response" && m.pointer("/response/request_id") == Some(&json!("usage")) { return Some(m["response"]["response"].clone()); }
+        }
+        None
+    }).await.ok().flatten();
+    let _ = child.kill().await;
+    limits_from(&found?)
+}
+// Alle Konten nacheinander; läuft schon eine Abfrage, passiert nichts
+pub async fn refresh_limits() {
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering::SeqCst;
+    if BUSY.swap(true, SeqCst) { return; }
+    for p in crate::store::get()["profiles"].as_array().cloned().unwrap_or_default() {
+        if let (Some(l), Some(id)) = (probe_limits(&p).await, p["id"].as_str()) { crate::sessions::record_limits(id, l); }
+    }
+    BUSY.store(false, SeqCst);
+}
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+    #[test]
+    fn limits_in_known_shape() {
+        let r = json!({ "rate_limits": { "limits": [ { "kind": "session", "percent": 34, "resets_at": "2026-12-24T18:00:00Z" }, { "kind": "weekly_all", "percent": 81.5, "resets_at": null }, { "kind": "weekly_scoped", "percent": 5 } ] } });
+        let l = limits_from(&r).unwrap();
+        assert_eq!(l["unifiedWindows"]["five_hour"], json!({ "utilization": 0.34, "resetsAt": 1798135200 }));
+        assert_eq!(l["unifiedWindows"]["seven_day"]["utilization"], json!(0.815));
+        assert_eq!(l["unifiedWindows"].as_object().unwrap().len(), 2);
+        assert!(limits_from(&json!({ "rate_limits": null })).is_none());
+    }
+}
 pub async fn models(id: &Value, refresh: bool) -> Value {
     let Some(p) = crate::store::profile(id) else { return Value::Null };
     let key = id.as_str().unwrap_or("").to_string();

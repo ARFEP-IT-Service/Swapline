@@ -208,7 +208,7 @@ fn record_cost(profile_id: &str, cost: f64, session_id: Option<String>, total: f
     });
     push_usage();
 }
-fn record_limits(profile_id: &str, info: Value) {
+pub fn record_limits(profile_id: &str, info: Value) {
     crate::store::set(|s| {
         let u = &mut s["usage"][profile_id];
         if !u.is_object() { *u = json!({}); }

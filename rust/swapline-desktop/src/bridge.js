@@ -93,6 +93,7 @@
     onDeviceChat: on('remote:deviceChat'),
     onDeviceChatClosed: on('remote:deviceChatClosed'),
     onUsage: on('usage:update'),
+    usage: { refresh: () => invoke('usage:refresh') },
     onStoreChanged: cb => on('store:changed')(() => cb()),
     onLogin: on('login:update'),
     notify: data => invoke('notify:show', data),
