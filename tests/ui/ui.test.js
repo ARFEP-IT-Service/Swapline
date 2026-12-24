@@ -453,6 +453,8 @@
   check('Bearbeiten: erste geladene Nachricht kennt die davor', tl.items.find(x => x.kind === 'me').anchor === '00000000-0000-4000-8000-000000000020');
   await until(() => tl.artOld, 3000);
   check('Artefakte aus dem älteren Teil sind da, mit allen Versionen', artifactsOf(tl).length === 1 && artifactsOf(tl)[0].versions.map(v => v.text).join() === '<b>1</b>,<b>2</b>', JSON.stringify(artifactsOf(tl).map(a => a.versions.map(v => v.text))));
+  const nShown = tl.items.length, whole = await wholeChat(tl), mdAll = chatMarkdown(whole), at = [1, 2, 20, 21, 30].map(i => mdAll.indexOf('Antwort ' + i + '\n'));
+  check('Export: ganzer Verlauf in richtiger Reihenfolge, Ansicht unverändert', at.every((x, i) => x >= 0 && (!i || x > at[i - 1])) && whole.items.filter(x => x.kind === 'me').length === 31 && tl.items.length === nShown && tl.olderFrom > 0, at.join());
   const anchor0 = tl.lastUuid; await loadOlder(tl);
   check('Ältere Nachrichten: lückenlos davor, keine doppelt, Artefakt bleibt gleich', me().length === 31 && me()[0] === 'Frage 1' && new Set(me()).size === 31 && tl.olderFrom === null && artifactsOf(tl)[0].versions.length === 2 && tl.lastUuid === anchor0, me().length + ' ' + tl.olderFrom);
   tabs.splice(tabs.indexOf(tl), 1); await openTab(mine.id);

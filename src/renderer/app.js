@@ -2598,17 +2598,24 @@ function chatMarkdown(t) {
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n');
 }
-async function exportChat(t = currentTab()) {
-  if (!t) return;
+// Kopie des Chats mit dem ganzen Verlauf (null = nicht lesbar)
+async function wholeChat(t) {
+  if (t.loading) await loadHistory(t);
   // Chats eines Haupt-PCs: erst den ganzen Verlauf holen
   if (t.olderFrom != null && !t.host) { // alles auf einmal, ohne es anzuzeigen
     const { turns, ...rest } = pageArgs(t, true), r = await api.history.loadSession(rest).catch(() => null);
-    if (!r) return toast(_('Ältere Nachrichten konnten nicht geladen werden'));
+    if (!r) return null;
     const all = { ...t, id: uid(), items: [], tasks: {} };
     for (const m of r.msgs) ingest(all, m, true);
-    t = { ...t, items: [...all.items, ...t.items], olderFrom: null };
+    return { ...t, items: [...all.items, ...t.items], olderFrom: null };
   }
   for (let i = 0; i < 200 && t.olderFrom != null; i++) { const before = t.olderFrom; await loadOlder(t); if (t.olderFrom === before) break; }
+  return t;
+}
+async function exportChat(t = currentTab()) {
+  if (!t) return;
+  t = await wholeChat(t);
+  if (!t) return toast(_('Ältere Nachrichten konnten nicht geladen werden'));
   const r = await api.exportChat({ name: t.title || 'Chat', content: chatMarkdown(t) });
   if (r?.ok) toast(_('Gespeichert: {p}', { p: r.path })); else if (r?.error) toast(r.error);
 }
