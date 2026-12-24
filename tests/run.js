@@ -277,8 +277,8 @@ for (const file of files) {
     console.log(`  ${r.ok ? '✓' : '✕'} ${r.name}${r.ok ? '' : '  → ' + (r.detail || '')}`);
   }
   rmTree(userData);
-  fs.rmSync(work, { recursive: true, force: true });
-  fs.rmSync(work + '-other', { recursive: true, force: true });
+  try { rmTree(work); } catch (e) { console.log('  (Testordner bleibt liegen: ' + e.code + ')'); } // von Windows noch gesperrt: kein Testfehler
+  try { rmTree(work + '-other'); } catch {}
 }
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);
