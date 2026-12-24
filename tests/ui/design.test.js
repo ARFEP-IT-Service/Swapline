@@ -144,7 +144,7 @@ try {
   check('Weihnachten: Deko erscheint', !!$('#xmas') && document.documentElement.hasAttribute('data-x-schnee') && document.querySelectorAll('[data-x]').length === 7);
   const wb = $('#xmas .wirebox').getBoundingClientRect(), wl = $('.isl.tl').getBoundingClientRect(), wr = $('.isl.tr').getBoundingClientRect();
   check('Lichterkette hängt zwischen den Leisten, nicht über ihnen', $('#xmas .wirebox').hidden || (Math.abs(wb.left - wl.right) < 2 && Math.abs(wb.right - wr.left) < 2 && document.querySelectorAll('#xmas .glow').length > 1), JSON.stringify([wb.left, wl.right, wb.right, wr.left]));
-  if (!calmMotion.matches) check('Schnee fällt und bleibt unten liegen', await until(() => flakes.length > 20 && drift.length > 20 && drift.every(h => h >= .5 && h < 60), 4000), flakes.length + '/' + drift.length);
+  if (!calmMotion.matches) check('Schnee fällt und bleibt unten liegen', await until(() => flakes.length > 20 && drift.length > 20 && drift.every(h => h >= 1 && h < 90), 4000), flakes.length + '/' + drift.length);
   await click('[data-x="schnee"]');
   check('Weihnachten: einzeln abschaltbar', !document.documentElement.hasAttribute('data-x-schnee') && document.documentElement.hasAttribute('data-x-lichter'));
   setXmas({ on: false });

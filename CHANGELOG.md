@@ -15,8 +15,8 @@ Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 - Artefakte laufen abgeschottet: kein Zugriff auf Swapline oder Dateien, Internet nur nach „Erlauben“. Tritt ein Fehler auf,
   übernimmt „Claude beheben lassen“ ihn ins Eingabefeld.
 - Claude legt Ergebnisse zum Ansehen von selbst im Ordner „artifacts“ an (abschaltbar: Einstellungen → Neue Chats → Artefakte).
-- Weihnachtsdeko überarbeitet: Lichterkette in Bögen zwischen den Leisten, weicher Schnee mit Wind, der auch von den Seiten
-  kommt und unten liegen bleibt.
+- Weihnachtsdeko überarbeitet: Lichterkette in Bögen zwischen den Leisten; Schnee mit Böen, der auch von den Seiten kommt und
+  unten zu Schneewehen wird; die Schneehauben der Leisten legen sich über die Ecken.
 - Intern: Veröffentlichen direkt vom eigenen PC (`tools/release.js`).
 
 ## [0.31.0] – 2026-12-24

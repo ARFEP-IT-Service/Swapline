@@ -59,26 +59,41 @@ function buildXmas() {
 }
 
 // ---------- Schnee ----------
-// Weiche Flocken in drei Tiefen. Der Wind dreht langsam und weht sie auch von links und rechts herein; unten bleiben sie
-// liegen: Die Schneedecke wächst im Lauf von Minuten, an den Rändern höher.
-let snowFrame = 0, snowLast = 0, flakes = [], snowW = 0, snowH = 0, snowSprite = null, snowDark = null, drift = [];
-const DRIFT = 8; // Breite einer Spalte der Schneedecke
+// Unregelmäßige Flocken in drei Tiefen (fern: klein und langsam, nah: groß, unscharf und schnell). Böen treiben sie schräg durchs
+// Fenster, neue kommen von oben und von der Seite, aus der der Wind weht. Unten bleiben sie liegen: Schneewehen, in den Ecken
+// höher, über die bei Böen Pulverschnee zieht.
+let snowFrame = 0, snowLast = 0, flakes = [], powder = [], snowW = 0, snowH = 0, snowSprites = [], snowDark = null, drift = [], snowWind = 0;
+const DRIFT = 6; // Breite einer Spalte der Schneedecke
 const snowActive = () => document.documentElement.hasAttribute('data-x-schnee') && !calmMotion.matches && !document.hidden && !!$('#xmas .snow');
 function scheduleSnow() { if (!snowFrame && snowActive()) snowFrame = requestAnimationFrame(drawSnow); }
 function newFlake(x, y) {
-  const z = Math.random() ** 1.7; // viele kleine ferne, wenige große nahe
-  return { x, y, z, r: 1.1 + z * 4.2 + Math.random() * .7, v: 17 + z * 46 + Math.random() * 9, a: z > .82 ? .34 : .4 + Math.random() * .45, p: Math.random() * 6.3, f: .5 + Math.random() * 1.1, s: 5 + Math.random() * 13 };
+  const k = Math.random(), z = k < .6 ? 0 : k < .92 ? 1 : 2, u = Math.random();
+  return { x, y, z, r: [1.1 + u * 1.1, 2.4 + u * 1.7, 5 + u * 3.5][z], v: [26 + u * 14, 52 + u * 24, 92 + u * 40][z], a: [.45 + u * .3, .72 + u * .28, .5 + u * .25][z], p: Math.random() * 6.3, w: (Math.random() - .5) * 1.6, i: Math.floor(Math.random() * 6) % (z > 1 ? 3 : 6) + (z > 1 ? 6 : 0) };
 }
-const driftMax = x => { const e = Math.min(x, snowW - x) / Math.max(1, snowW); return 9 + 26 * Math.exp(-e * 11) + 4 * Math.sin(x / 97) + 3 * Math.sin(x / 41 + 2); };
+// neue Flocke: von oben oder – je stärker der Wind, desto öfter – von der Seite, aus der er weht
+function freshFlake() {
+  const side = Math.abs(snowWind) / (Math.abs(snowWind) + 70);
+  return Math.random() < side ? newFlake(snowWind > 0 ? -10 : snowW + 10, Math.random() * snowH * .9) : newFlake(Math.random() * snowW, -10);
+}
+const driftMax = x => { const e = Math.min(x, snowW - x); return Math.max(8, 17 + 44 * Math.exp(-e / 130) + 6 * Math.sin(x / 173 + 1) + 4 * Math.sin(x / 71) + 1.500 * Math.sin(x / 23)); };
+const driftAt = x => drift[Math.max(0, Math.min(drift.length - 1, Math.round(x / DRIFT)))];
 function snowSetup(cv, q) {
   snowW = cv.clientWidth; snowH = cv.clientHeight; cv.width = Math.round(snowW * q); cv.height = Math.round(snowH * q);
-  flakes = Array.from({ length: Math.min(190, Math.round(snowW * snowH / 6500)) }, () => newFlake(Math.random() * snowW, Math.random() * snowH));
-  drift = Array.from({ length: Math.ceil(snowW / DRIFT) + 2 }, (_x, i) => Math.max(1, driftMax(i * DRIFT) * .4));
+  flakes = Array.from({ length: Math.min(420, Math.round(snowW * snowH / 3600)) }, () => newFlake(Math.random() * snowW, Math.random() * snowH));
+  drift = Array.from({ length: Math.ceil(snowW / DRIFT) + 2 }, (_x, i) => driftMax(i * DRIFT) * .62);
+  powder = [];
 }
+// sechs verschiedene Flocken: mehrere weiche Kleckse, dadurch nie ganz rund
 function snowColor() {
-  snowDark = isDark(); snowSprite = document.createElement('canvas'); snowSprite.width = snowSprite.height = 32;
-  const g = snowSprite.getContext('2d'), c = snowDark ? '236,243,252' : '142,172,206', gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  gr.addColorStop(0, `rgba(${c},1)`); gr.addColorStop(.35, `rgba(${c},.85)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  snowDark = isDark(); const c = snowDark ? '240,245,252' : '150,178,211';
+  snowSprites = Array.from({ length: 9 }, (_x, n) => {
+    const s = document.createElement('canvas'); s.width = s.height = 48; const g = s.getContext('2d'), blur = n > 5; // 6–8: nahe Flocken, außerhalb der Schärfe
+    for (let i = 0; i < (blur ? 3 : 6); i++) {
+      const w = Math.random() * 6.3, d = i ? 3 + Math.random() * 4 : 0, r = blur ? (i ? 14 : 20) : i ? 7 + Math.random() * 6 : 14, x = 24 + Math.cos(w) * d, y = 24 + Math.sin(w) * d, gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${c},${blur ? .5 : .95})`); gr.addColorStop(.5, `rgba(${c},${blur ? .26 : .5})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
+    }
+    return s;
+  });
 }
 function drawSnow(t) {
   snowFrame = 0;
@@ -86,29 +101,47 @@ function drawSnow(t) {
   snowFrame = requestAnimationFrame(drawSnow);
   if (t - snowLast < 15) return; // höchstens rund 60 Bilder je Sekunde
   const dt = Math.min(.1, (t - snowLast) / 1000); snowLast = t;
-  const cv = $('#xmas .snow'), g = cv.getContext('2d'), q = devicePixelRatio || 1, T = t / 1000;
+  snowStep($('#xmas .snow'), t / 1000, dt);
+}
+function snowStep(cv, T, dt) {
+  const g = cv.getContext('2d'), q = devicePixelRatio || 1;
   if (snowW !== cv.clientWidth || snowH !== cv.clientHeight || cv.width !== Math.round(snowW * q)) snowSetup(cv, q);
   if (snowDark !== isDark()) snowColor();
+  const gust = Math.max(0, Math.sin(T / 3.7) + .4 * Math.sin(T / 1.3)) ** 2; // Böen kommen und gehen
+  snowWind = Math.sin(T / 21 + .9) * (46 + gust * 62) + 8 * Math.sin(T / 2.3);
   g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, snowW, snowH);
-  const wind = 34 * Math.sin(T / 13) + 15 * Math.sin(T / 4.7 + 1) + 7 * Math.sin(T / 1.9);
-  flakes.forEach((f, i) => {
-    f.p += dt * f.f;
-    f.x += (wind * (.45 + f.z) + Math.sin(f.p * 2) * f.s) * dt; f.y += f.v * (1 + .18 * Math.sin(f.p * 3)) * dt;
-    const m = f.r + 6, c = Math.max(0, Math.min(drift.length - 1, Math.round(f.x / DRIFT)));
-    if (f.y > snowH - drift[c]) { // gelandet: Decke wächst, eine neue Flocke fällt von oben
-      if (drift[c] < driftMax(c * DRIFT)) drift[c] += .05 + f.r * .035;
-      flakes[i] = newFlake(Math.random() * snowW, -m); return;
+  for (let i = 0; i < flakes.length; i++) {
+    const f = flakes[i], near = [.55, 1, 1.700][f.z];
+    // Wirbel: benachbarte Flocken treiben gemeinsam, jede taumelt zusätzlich für sich
+    const swirl = Math.sin(f.y / 130 + T * .8) * 15 + Math.sin(f.x / 170 - T * .6) * 9;
+    f.p += dt * (1.2 + f.z * .5);
+    f.x += ((snowWind + swirl) * near + Math.sin(f.p) * (7 + f.z * 6)) * dt;
+    f.y += f.v * (1 + .22 * Math.sin(f.p * 1.700 + f.i)) * dt;
+    if (f.y > snowH - driftAt(f.x) + f.r) { // gelandet: Wehe wächst
+      const c = Math.round(f.x / DRIFT); if (drift[c] < driftMax(c * DRIFT)) drift[c] += .06 + f.r * .05;
+      flakes[i] = freshFlake(); continue;
     }
-    if (f.x < -m || f.x > snowW + m) { flakes[i] = newFlake(f.x < 0 ? snowW + m : -m, Math.random() * snowH * .85); return; } // hinausgeweht: auf der anderen Seite kommt eine neue herein
-    g.globalAlpha = f.a; g.drawImage(snowSprite, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
-  });
-  for (let i = 1; i < drift.length - 1; i++) drift[i] += ((drift[i - 1] + drift[i + 1]) / 2 - drift[i]) * Math.min(1, dt * .8); // Schnee rutscht zur Seite
+    if (f.x < -14 || f.x > snowW + 14) { flakes[i] = freshFlake(); continue; }
+    g.globalAlpha = f.a;
+    const c = Math.cos(f.p * f.w) * q, n = Math.sin(f.p * f.w) * q; g.setTransform(c, n, -n, c, f.x * q, f.y * q);
+    g.drawImage(snowSprites[f.i], -f.r * 1.700, -f.r * 1.500, f.r * 3.400, f.r * 3);
+  }
+  g.setTransform(q, 0, 0, q, 0, 0);
+  for (let i = 1; i < drift.length - 1; i++) drift[i] += ((drift[i - 1] + drift[i + 1]) / 2 - drift[i]) * Math.min(1, dt * .7); // Schnee rutscht zur Seite
+  // Pulverschnee über den Wehen
+  if (powder.length < 90 && Math.random() < Math.abs(snowWind) / 90) for (let i = 0; i < 2; i++) powder.push({ x: Math.random() * snowW, h: Math.random() * 3, u: 10 + Math.random() * 26, l: 1, i: Math.floor(Math.random() * 6) });
+  powder = powder.filter(o => (o.l -= dt * .8) > 0);
+  for (const o of powder) { o.x += snowWind * 2.600 * dt; o.h += o.u * dt; g.globalAlpha = Math.sin(o.l * 3.14) * .5; g.drawImage(snowSprites[o.i], o.x - 5, snowH - driftAt(o.x) - o.h, 10, 3); }
   g.globalAlpha = 1;
-  const gr = g.createLinearGradient(0, snowH - 40, 0, snowH);
-  if (snowDark) { gr.addColorStop(0, 'rgba(244,248,253,.97)'); gr.addColorStop(1, 'rgba(204,219,236,.92)'); } else { gr.addColorStop(0, 'rgba(226,236,247,1)'); gr.addColorStop(1, 'rgba(190,209,230,1)'); }
-  g.fillStyle = gr; g.beginPath(); g.moveTo(-DRIFT, snowH + 2); g.lineTo(-DRIFT, snowH - drift[0]);
-  for (let i = 0; i < drift.length - 1; i++) g.quadraticCurveTo(i * DRIFT, snowH - drift[i], (i + .5) * DRIFT, snowH - (drift[i] + drift[i + 1]) / 2);
-  g.lineTo(snowW + DRIFT * 2, snowH - drift.at(-1)); g.lineTo(snowW + DRIFT * 2, snowH + 2); g.fill();
+  // Schneedecke: hintere Wehe leicht versetzt und dunkler, davor die vordere
+  const dark = snowDark, layer = (off, k, lift, from, to) => {
+    const h = i => drift[Math.max(0, Math.min(drift.length - 1, i))] * k + lift + 3 * Math.sin((i * DRIFT + off) / 83), gr = g.createLinearGradient(0, snowH - 64, 0, snowH);
+    gr.addColorStop(0, from); gr.addColorStop(1, to); g.fillStyle = gr; g.beginPath(); g.moveTo(-DRIFT, snowH + 2); g.lineTo(-DRIFT, snowH - h(0));
+    for (let i = 0; i < drift.length; i++) g.quadraticCurveTo(i * DRIFT, snowH - h(i), (i + .5) * DRIFT, snowH - (h(i) + h(i + 1)) / 2);
+    g.lineTo(snowW + DRIFT * 2, snowH + 2); g.fill();
+  };
+  layer(260, 1.05, 5, dark ? '#A9BCD3' : '#CFDDEC', dark ? '#8CA2BD' : '#BACDE1');
+  layer(0, 1, 0, dark ? '#F4F8FD' : '#EAF1F9', dark ? '#C3D2E4' : '#CCDBEB');
 }
 document.addEventListener('visibilitychange', scheduleSnow);
 
