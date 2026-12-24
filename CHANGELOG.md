@@ -7,6 +7,11 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.28.1] – 2026-12-24
+
+- Behoben: Nach einem Update von Claude Code konnte „Standard“ bis zum nächsten Neustart das alte Modell zeigen (z. B.
+  Opus 5.5 statt 5.6). Die Einstellungen fragen Standard und Modellliste jetzt beim Öffnen frisch ab.
+
 ## [0.28.0] – 2026-12-24
 
 - Neu: **Opus 5.6 und Sonnet 5.6** in der Modellliste – auch wenn das installierte Claude Code (Kanal „stable“) sie noch

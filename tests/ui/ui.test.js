@@ -421,5 +421,14 @@
   const ccNext = !!$('#cc-banner');
   showClaudeUpdate({ status: 'idle' }); localStorage.removeItem('swapline.ccDismissed');
   check('Claude-Code-Update: Hinweis, „Später“ je Version', ccNone && ccShown && ccLater && ccNext && !$('#cc-banner'), JSON.stringify({ ccNone, ccShown, ccLater, ccNext }));
+  // Einstellungen: veralteter Standard wird beim Öffnen durch die frische Liste ersetzt, die Auswahl bleibt
+  const realLoad = loadModels, oldInfo = modelInfo[store.activeProfileId];
+  const mi = n => ({ models: [{ value: 'default', displayName: 'Default', description: n + ' · x' }, { value: 'opus', displayName: n }] });
+  modelInfo[store.activeProfileId] = mi('Opus 5.5');
+  loadModels = async (pid, refresh) => (refresh ? (modelInfo[pid] = mi('Opus 5.6')) : modelInfo[pid]);
+  openSettings(); await sleep(50);
+  const mTexts = [...document.querySelectorAll('.modal option')].map(o => o.textContent);
+  loadModels = realLoad; if (oldInfo) modelInfo[store.activeProfileId] = oldInfo; else delete modelInfo[store.activeProfileId];
+  check('Einstellungen: Standard-Modell wird beim Öffnen aktualisiert', mTexts.includes('Standard · Opus 5.6') && !mTexts.some(x => x.includes('Opus 5.5')), JSON.stringify(mTexts.slice(0, 6)));
   return T;
 })()

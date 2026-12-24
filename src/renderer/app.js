@@ -2730,11 +2730,15 @@ function soundSelect() {
 function openSettings() {
   const s = store.settings;
   const pid = store.activeProfileId;
-  const defName = defaultModelName(pid);
   const defEff = modelInfo[pid]?.effortLevel;
-  const modelOpts = (modelInfo[pid]?.models || []).filter(m => m.value !== 'default').map(m => [m.value, m.displayName]);
-  // Ersatzliste, falls Claude Code (noch) keine Modelle gemeldet hat – sonst kommt die Liste immer von Claude Code selbst
-  if (!modelOpts.length) modelOpts.push(...FALLBACK_MODELS);
+  // Standard zuerst, dann die gemeldeten Modelle
+  const modelOptions = () => {
+    const defName = defaultModelName(pid);
+    const modelOpts = (modelInfo[pid]?.models || []).filter(m => m.value !== 'default').map(m => [m.value, m.displayName]);
+    // Ersatzliste, falls Claude Code (noch) keine Modelle gemeldet hat – sonst kommt die Liste immer von Claude Code selbst
+    if (!modelOpts.length) modelOpts.push(...FALLBACK_MODELS);
+    return [['', _('Standard') + (defName ? ' · ' + defName : ' ' + _('(laut Konto)'))], ...modelOpts];
+  };
   const sel = (key, opts) => {
     const e = el('select', {}, opts.map(([v, l]) => el('option', { value: v, selected: (s[key] || '') === v }, l)));
     e.addEventListener('change', async () => {
@@ -2746,6 +2750,14 @@ function openSettings() {
     });
     return e;
   };
+  // Beim Öffnen frisch abfragen: nach einem Update von Claude Code oder am Konto ändern sich Standard und Liste
+  const modelSel = sel('model', modelOptions());
+  loadModels(pid, true).then(info => {
+    if (!info?.models?.length || !modelSel.isConnected) return;
+    const cur = modelSel.value;
+    fill(modelSel, modelOptions().map(([v, l]) => el('option', { value: v, selected: cur === v }, l)));
+    const t = currentTab(); if (t && !t.host && t.profileId === pid) renderChatChip(t);
+  });
   // Sprache der Oberfläche: wird beim Neuladen übernommen (sofort, wenn gerade kein Chat arbeitet)
   const langSel = el('select', {}, [['auto', _('Wie System')], ['de', 'Deutsch'], ['en', 'English'], ['tr', 'Türkçe']].map(([v, l]) => el('option', { value: v, selected: (s.language || 'auto') === v }, l)));
   langSel.addEventListener('change', async () => {
@@ -2765,7 +2777,7 @@ function openSettings() {
   modal('settings', _('Einstellungen'),
     el('label', { class: 'field' }, el('span', {}, _('Sprache')), langSel),
     el('label', { class: 'field' }, el('span', {}, _('Darstellung')), sel('theme', [['system', _('Wie System')], ['light', _('Hell')], ['dark', _('Dunkel')]])),
-    el('label', { class: 'field' }, el('span', {}, _('Modell für neue Chats')), sel('model', [['', _('Standard') + (defName ? ' · ' + defName : ' ' + _('(laut Konto)'))], ...modelOpts])),
+    el('label', { class: 'field' }, el('span', {}, _('Modell für neue Chats')), modelSel),
     el('label', { class: 'field' }, el('span', {}, _('Aufwand für neue Chats')), sel('effort', [['', _('Standard') + (defEff ? ' · ' + effortName(defEff) : ' ' + _('(laut Konto)'))], ...Object.keys(EFFORT_LABEL).map(k => [k, effortName(k)])])),
     el('p', { class: 'hint' }, _('„Standard“ richtet sich nach dem Konto: Modell laut Claude-Empfehlung, Aufwand laut effortLevel in den Claude-Einstellungen des Kontos.')),
     (() => { const cb = el('input', { type: 'checkbox', checked: store.settings.helpers === true }); cb.onchange = async () => { store = await api.setSettings({ helpers: cb.checked }); toast(_('Gilt für neu gestartete Chats')); };

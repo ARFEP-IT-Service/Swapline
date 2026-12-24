@@ -126,6 +126,9 @@ async fn probe_models(profile: &Value) -> Value {
 pub async fn models(id: &Value, refresh: bool) -> Value {
     let Some(p) = crate::store::profile(id) else { return Value::Null };
     let key = id.as_str().unwrap_or("").to_string();
+    // Claude Code wurde ausgetauscht (auch durch sein eigenes Update im Hintergrund): gemerkte Listen verwerfen
+    let stamp = exe().and_then(|e| std::fs::metadata(e).ok()).and_then(|m| m.modified().ok());
+    { let mut st = app().st.lock().unwrap(); if st.model_exe != stamp { st.model_exe = stamp; st.model_cache.clear(); } }
     if !refresh { if let Some(v) = app().st.lock().unwrap().model_cache.get(&key) { return v.clone(); } }
     let r = probe_models(&p).await;
     // leeres Ergebnis (z. B. Zeitüberschreitung) nicht merken – beim nächsten Mal neu abfragen

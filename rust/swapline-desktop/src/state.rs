@@ -31,6 +31,7 @@ pub struct State {
     pub seen_outputs: HashSet<String>,
     pub logins: HashMap<String, (u64, u32)>, // Konto -> (Lauf, PID von „claude auth login“)
     pub model_cache: HashMap<String, Value>,
+    pub model_exe: Option<std::time::SystemTime>, // Stand von claude.exe zu model_cache
     pub resolved_claude: Option<Option<String>>,
     pub env: HashMap<String, Option<String>>, // zur Laufzeit gesetzte/entfernte Token-Variablen (nur Name -> Wert im Speicher)
     // Haupt-PC
