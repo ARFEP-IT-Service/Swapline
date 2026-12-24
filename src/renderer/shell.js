@@ -98,13 +98,15 @@ function renderTop() {
 // Leiste unten: nur Chats, die warten oder arbeiten; der Rest steht in der Liste
 const DOCK_MAX = 3;
 function renderDock() {
-  const w = tabs.filter(waits), a = tabs.filter(t => works(t) && !w.includes(t));
+  const other = tabs.filter(t => page !== 'chat' || !inSight(t.id)); // der offene Chat zeigt seinen Stand schon selbst
+  const w = other.filter(waits), a = other.filter(t => works(t) && !w.includes(t));
   const all = [...w, ...a], shown = all.slice(0, DOCK_MAX), rest = all.length - shown.length;
   fill($('#dock'),
     shown.map(t => el('button', { class: 'dk' + (w.includes(t) ? ' wait' : '') + (inSight(t.id) ? ' active' : ''), title: (t.title || _('Neuer Chat')) + '\n' + (w.includes(t) ? _('wartet auf dich') : _('arbeitet …')), onclick: () => openTab(t.id) },
       tabAvatar(t, 'xs'), el('span', {}, t.title || _('Neuer Chat')), w.includes(t) ? null : el('span', { class: 'spinner sm' }))),
-    rest > 0 ? el('button', { class: 'dk', onclick: async () => { const f = w.length > DOCK_MAX ? 'wartet' : 'arbeitet'; await showProject('all'); chatFilter = f; renderList(); } }, _('{n} weitere', { n: rest })) : null,
-    el('button', { class: 'dk plus', title: _('Neuer Chat (Strg+N)'), onclick: () => newChat() }, icon('<path d="M12 5v14M5 12h14"/>'), all.length ? null : el('span', {}, _('Neuer Chat'))));
+    rest > 0 ? el('button', { class: 'dk', onclick: async () => { const f = w.length > DOCK_MAX ? 'wartet' : 'arbeitet'; await showProject('all'); chatFilter = f; renderList(); } }, _('{n} weitere', { n: rest })) : null);
+  $('#dock').hidden = !all.length;
+  document.body.style.setProperty('--dock-h', all.length ? (shown.length + (rest > 0)) * 39 + 24 + 'px' : '0px'); // Platz für die Weihnachtsdeko darüber
 }
 let shellTimer = null; // Rückfragen und Antworten: Liste und Leisten gesammelt nachziehen
 function refreshShell() { clearTimeout(shellTimer); shellTimer = setTimeout(() => { if (store) renderList(); }, 60); }

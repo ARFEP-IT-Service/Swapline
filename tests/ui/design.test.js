@@ -30,7 +30,7 @@ try {
   await click(chips()[1]);
   check('Filter „Wartet“', document.querySelectorAll('#list .item.chat').length === 1 && $('#list .title').textContent === 'Wartet hier');
   await click(chips()[0]);
-  check('Leiste unten: wartende und arbeitende Chats', document.querySelectorAll('#dock .dk:not(.plus)').length === 2 && !!$('#dock .wait'));
+  check('Leiste unten: wartende und arbeitende Chats', document.querySelectorAll('#dock .dk').length === 2 && !!$('#dock .wait'));
   await click('#list-view [data-lv="ordner"]');
   const fo = [...document.querySelectorAll('.fo b')].map(b => b.textContent).join();
   check('Ordneransicht: eine Karte je Projekt, wartende zuerst', fo === 'Webshop,Blog,Ohne Projekt', fo);
@@ -57,8 +57,29 @@ try {
   check('Angeheftetes Projekt öffnet seine Chatliste', page === 'home' && vis('#sidebar') && $('#ph-name').textContent.length > 0);
   await openTab('d3'); await sleep(150);
   check('Chat öffnen zeigt die Chatseite', page === 'chat' && vis('#chat') && !vis('#sidebar') && vis('#input'));
-  const r = $('#input').getBoundingClientRect(), dock = $('#dock').getBoundingClientRect();
-  check('Eingabefeld liegt über der unteren Leiste', r.bottom <= dock.top, r.bottom + ' / ' + dock.top);
+  const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const comp = $('#composer').getBoundingClientRect(), wide = matchMedia('(min-width: 1200px)').matches;
+  check('Eingabefeld sitzt unten, ohne Konto und laufende Chats zu verdecken', innerHeight - comp.bottom <= (wide ? 20 : 75) && ![$('#btn-account'), $('#dock')].some(x => x.offsetWidth && hit(comp, x.getBoundingClientRect())), `${innerWidth}x${innerHeight} ${comp.bottom}`);
+  check('Offener Chat steht nicht zusätzlich in der Leiste, ohne laufende Chats keine Leiste', (() => {
+    const run = tabs.filter(x => x.running), n = document.querySelectorAll('#dock .dk').length;
+    for (const x of run) x.running = false; renderTop(); const gone = !vis('#dock');
+    for (const x of run) x.running = true; renderTop(); return gone && n === run.filter(x => !inSight(x.id)).length;
+  })());
+  check('Neuer Chat steht fest oben rechts', vis('#btn-top-new'));
+  // Großes Bild öffnen, zoomen und wieder einpassen
+  const cv = document.createElement('canvas'); cv.width = 3000; cv.height = 1500; cv.getContext('2d').fillRect(0, 0, 3000, 1500);
+  attachments = [{ kind: 'image', name: 'gross.png', media: 'image/png', data: cv.toDataURL().split(',')[1] }]; renderAttachments();
+  await click('.att-chip img', 400);
+  const mo = $('.modal.image-view');
+  check('Bild: Leiste zum Zoomen ganz sichtbar', mo.scrollHeight <= mo.clientHeight + 1, mo.scrollHeight + '/' + mo.clientHeight);
+  const pct = () => parseInt($('.iv-pct').textContent), fit0 = pct();
+  check('Angehängtes Bild öffnet sich eingepasst', fit0 > 0 && fit0 < 100, fit0);
+  $('.iv-stage').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })); const z1 = pct();
+  await click('.iv-bar button[title="Vergrößern"]'); const z2 = pct();
+  check('Bild: Mausrad und „+“ vergrößern', z1 > fit0 && z2 > z1 && $('.iv-stage').classList.contains('pan'), [fit0, z1, z2].join());
+  await click([...document.querySelectorAll('.iv-bar button')].at(-1));
+  check('Bild: „Einpassen“ stellt zurück', pct() === fit0);
+  $('#modal-root').replaceChildren(); attachments = []; renderAttachments();
   openPalette(); $('#palette input').value = 'wartet h'; $('#palette input').dispatchEvent(new Event('input')); await sleep(50);
   check('Suche (Strg+K) findet Chats', $('#palette .pt').textContent === 'Wartet hier');
   $('#palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(50);

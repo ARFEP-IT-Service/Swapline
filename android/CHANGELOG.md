@@ -3,6 +3,11 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von der Version der PC-App.
 Tags: `android-v<Version>`.
 
+## [0.18.0] – 2026-12-24
+
+- Neu: **Bilder zoomen** – groß geöffnete Bilder mit zwei Fingern vergrößern und verschieben, Doppeltippen zum Heranholen,
+  einmal tippen schließt.
+
 ## [0.17.0] – 2026-12-24
 
 - **Neue Oberfläche** im gleichen Design wie Swapline 0.29.0 am PC: unten eine Leiste mit Chats, Projekte, Verlauf und

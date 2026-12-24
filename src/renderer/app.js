@@ -1436,7 +1436,35 @@ function fillEmbed(t, card, ref, key, r) {
 }
 // Bild groß anzeigen
 function showImage(url, alt) {
-  modal('image-view', alt || _('Bild'), el('img', { src: url, alt: alt || '' }));
+  const img = el('img', { src: url, alt: alt || '', draggable: 'false' }), pct = el('span', { class: 'iv-pct' });
+  const stage = el('div', { class: 'iv-stage', tabindex: '0' }, img);
+  let s = 1, x = 0, y = 0, drag = null;
+  const w = () => img.naturalWidth || 300, h = () => img.naturalHeight || 300;
+  const fit = () => Math.min(1, stage.clientWidth / w(), stage.clientHeight / h());
+  const draw = () => {
+    const mx = Math.max(0, (w() * s - stage.clientWidth) / 2), my = Math.max(0, (h() * s - stage.clientHeight) / 2);
+    x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y));
+    img.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px) scale(${s})`;
+    pct.textContent = Math.round(s * 100) + ' %';
+    stage.classList.toggle('pan', mx > 0 || my > 0);
+  };
+  // cx/cy: Punkt ab Bildmitte, der beim Zoomen stehen bleibt (Mauszeiger)
+  const zoom = (to, cx = 0, cy = 0) => { const n = Math.max(fit(), Math.min(8, to)); x = cx - (cx - x) * n / s; y = cy - (cy - y) * n / s; s = n; draw(); };
+  const reset = () => { x = y = 0; s = fit(); draw(); };
+  const at = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
+  stage.addEventListener('wheel', e => { e.preventDefault(); zoom(s * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) / 400), ...at(e)); }, { passive: false });
+  stage.ondblclick = e => (s > fit() * 1.01 ? reset() : zoom(Math.max(1, fit() * 2.5), ...at(e)));
+  stage.onpointerdown = e => { if (e.button) return; drag = [e.clientX - x, e.clientY - y]; stage.setPointerCapture(e.pointerId); };
+  stage.onpointermove = e => { if (drag) { x = e.clientX - drag[0]; y = e.clientY - drag[1]; draw(); } };
+  stage.onpointerup = stage.onpointercancel = () => { drag = null; };
+  stage.onkeydown = e => { const f = { '+': () => zoom(s * 1.25), '-': () => zoom(s / 1.25), 0: reset }[e.key]; if (f) { e.preventDefault(); e.stopPropagation(); f(); } };
+  img.onload = reset;
+  modal('image-view', alt || _('Bild'), stage, el('div', { class: 'iv-bar' },
+    el('button', { class: 'ghost', title: _('Verkleinern'), 'aria-label': _('Verkleinern'), onclick: () => zoom(s / 1.25) }, '−'), pct,
+    el('button', { class: 'ghost', title: _('Vergrößern'), 'aria-label': _('Vergrößern'), onclick: () => zoom(s * 1.25) }, '+'),
+    el('button', { class: 'ghost', onclick: reset }, _('Einpassen')), el('span', { class: 'muted' }, _('Mausrad zum Zoomen, Ziehen zum Verschieben'))));
+  new ResizeObserver(() => { if (img.complete) (s <= fit() * 1.01 ? reset : draw)(); }).observe(stage);
+  stage.focus();
 }
 function setTyping(t) {
   if (t.typingEl && shownInPane(t.id)) t.typingEl.hidden = !(t.running && !t.streamItem);
@@ -1445,7 +1473,7 @@ function setTyping(t) {
 function renderItem(t, it) {
   switch (it.kind) {
     case 'me': return el('div', { class: 'me-wrap' }, el('div', { class: 'msg me' }, el('div', { class: 'bubble' },
-      it.images?.length ? el('div', { class: 'bubble-imgs' }, it.images.map(src => el('img', { src, alt: _('Bild') }))) : null,
+      it.images?.length ? el('div', { class: 'bubble-imgs' }, it.images.map(src => el('img', { src, alt: _('Bild'), title: _('Vergrößern'), onclick: () => showImage(src) }))) : null,
       it.files?.length ? el('div', { class: 'bubble-files' }, it.files.map(n => el('span', {}, '📄 ' + n))) : null,
       emojiOn() ? emojify(it.text) : it.text)),
       it.time || canEdit(t, it) ? el('div', { class: 'msg-time' }, it.time ? msgTime(it.time) + (it.from ? ' · ' + _('von {name}', { name: it.from }) : '') : '',
@@ -2274,7 +2302,7 @@ function renderAttachments() {
   const bar = $('#attachbar');
   bar.hidden = !attachments.length;
   fill(bar, attachments.map((a, i) => el('div', { class: 'att-chip', title: a.path || a.name },
-    a.kind === 'image' ? el('img', { src: `data:${a.media};base64,${a.data}`, alt: '' }) : el('span', { class: 'att-file' }, '📄'),
+    a.kind === 'image' ? el('img', { src: `data:${a.media};base64,${a.data}`, alt: '', title: _('Vergrößern'), onclick: () => showImage(`data:${a.media};base64,${a.data}`, a.name) }) : el('span', { class: 'att-file' }, '📄'),
     el('span', { class: 'att-name' }, a.name),
     el('button', { class: 'att-x', title: _('Entfernen'), onclick: () => { attachments.splice(i, 1); renderAttachments(); } }, '×'))));
 }
@@ -3227,6 +3255,7 @@ $('#btn-all-projects').onclick = () => setPage('projects');
 $('#btn-new-group').onclick = () => openGroupForm();
 $('#btn-new-project').onclick = () => openProjectForm();
 $('#btn-search').onclick = openPalette;
+$('#btn-top-new').onclick = () => newChat();
 $('#btn-menu').onclick = openMainMenu;
 $('#btn-back').onclick = () => showProject('all');
 document.querySelectorAll('#list-view button').forEach(b => b.onclick = () => { uiSet('listView', b.dataset.lv); renderList(); });

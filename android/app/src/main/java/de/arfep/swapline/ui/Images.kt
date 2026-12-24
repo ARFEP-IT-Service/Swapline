@@ -18,7 +18,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,8 +99,20 @@ internal fun ZoomableThumb(bmp: ImageBitmap, alt: String?, modifier: Modifier) {
     Image(bmp, alt, modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)).clickable { full = true },
         contentScale = ContentScale.Fit, alignment = Alignment.CenterStart)
     if (full) Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)).clickable { full = false }.padding(12.dp), contentAlignment = Alignment.Center) {
-            Image(bmp, alt, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
+        var zoom by remember { mutableStateOf(1f) }
+        var pan by remember { mutableStateOf(Offset.Zero) }
+        // Zwei Finger: zoomen und verschieben (der Punkt zwischen den Fingern bleibt stehen); Doppeltippen: heranholen/zurück; Tippen: schließen
+        fun change(size: IntSize, at: Offset, factor: Float, move: Offset) {
+            val z = (zoom * factor).coerceIn(1f, 8f)
+            val c = at - Offset(size.width / 2f, size.height / 2f)
+            val p = c - (c - pan) * (z / zoom) + move
+            val mx = size.width * (z - 1) / 2; val my = size.height * (z - 1) / 2
+            pan = Offset(p.x.coerceIn(-mx, mx), p.y.coerceIn(-my, my)); zoom = z
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f))
+            .pointerInput(Unit) { detectTapGestures(onTap = { full = false }, onDoubleTap = { change(size, it, if (zoom > 1.01f) 1f / zoom else 3f, Offset.Zero) }) }
+            .pointerInput(Unit) { detectTransformGestures { at, move, factor, _ -> change(size, at, factor, move) } }, contentAlignment = Alignment.Center) {
+            Image(bmp, alt, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y }, contentScale = ContentScale.Fit)
         }
     }
 }

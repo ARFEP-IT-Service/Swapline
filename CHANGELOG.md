@@ -7,6 +7,14 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.30.0] – 2026-12-24
+
+- **Eingabefeld ganz unten:** Im Chat sitzt das Eingabefeld jetzt am unteren Rand. Konto und Verbrauch stehen links daneben,
+  andere laufende oder wartende Chats rechts. In schmalen Fenstern und bei zwei Chats nebeneinander: eine niedrige Zeile darunter.
+- „Neuer Chat“ steht fest oben rechts neben der Suche; ohne laufende Chats gibt es unten keine leere Leiste mehr.
+- Neu: **Bilder vergrößern** – angehängte, gesendete und von Claude gezeigte Bilder per Klick groß öffnen, mit Mausrad oder
+  Knöpfen zoomen, ziehen zum Verschieben, Doppelklick zum Heranholen.
+
 ## [0.29.0] – 2026-12-24
 
 - Neu: **komplett neue Oberfläche** mit schwebenden Leisten. Oben: „Alle Chats“, Projekte (mit Suche und Gruppen), angeheftete
