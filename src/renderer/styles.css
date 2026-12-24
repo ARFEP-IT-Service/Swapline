@@ -257,8 +257,9 @@ button.link:hover { color: var(--accent); }
 .about p { margin: 2px 0; font-size: 12.5px; }
 .hint { font-size: 12px; color: var(--muted); }
 
-#update-banner { position: fixed; left: 84px; bottom: 16px; z-index: 55; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
-#update-banner button.ghost { padding: 4px 6px; }
+#update-banner, #cc-banner { position: fixed; left: 84px; bottom: 16px; z-index: 55; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+#update-banner button.ghost, #cc-banner button.ghost { padding: 4px 6px; }
+body:has(#update-banner) #cc-banner { bottom: 72px; }
 .dev-row .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--warn); }
 .dev-row .dot.on { background: #22c55e; }
 #btn-remote.active { color: var(--accent); }

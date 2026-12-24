@@ -23,7 +23,7 @@ fn set_state(st: Value) {
 pub fn get_state() -> Value { let mut v = state(); v["supported"] = json!(supported()); v }
 fn status() -> String { state()["status"].as_str().unwrap_or("idle").to_string() }
 fn mode() -> String { crate::store::settings()["updateMode"].as_str().unwrap_or("notify").to_string() }
-fn newer(a: &str, b: &str) -> bool {
+pub fn newer(a: &str, b: &str) -> bool {
     let p = |v: &str| v.split('.').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
     let (x, y) = (p(a), p(b));
     for i in 0..3 { let (m, n) = (x.get(i).copied().unwrap_or(0), y.get(i).copied().unwrap_or(0)); if m != n { return m > n; } }

@@ -3,6 +3,10 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von Swapline am PC, der Android-App und
 Swapline Relay. Tags: `server-v<Version>`.
 
+## [0.8.0] – 2026-12-24
+
+- Neu: **Opus 5.6 und Sonnet 5.6** in der Modellliste – auch wenn das Claude Code auf dem Server sie noch nicht selbst meldet.
+
 ## [0.7.0] – 2026-12-23
 
 - Neu: **Limits und Gegenwert** wie in Swapline am PC – 5-Stunden- und Wochenlimit (aus Claude Code) und der geschätzte

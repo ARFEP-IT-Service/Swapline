@@ -265,6 +265,9 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
         "update:check" => { let r = crate::update::supported(); if r { tokio::spawn(crate::update::check(true)); } json!(r) }
         "update:download" => { let ok = crate::update::can_download(); if ok { tokio::spawn(crate::update::download()); } json!(ok) }
         "update:install" => json!(crate::update::install()),
+        "claudeUpdate:state" => crate::cc_update::state(),
+        "claudeUpdate:check" => { tokio::spawn(crate::cc_update::check(true)); json!(true) }
+        "claudeUpdate:install" => json!(crate::cc_update::install()),
         _ => { log(&format!("Unbekannter Kanal abgelehnt: {}", crate::util::js_slice(ch, 60))); return Err(format!("Unbekannter Kanal: {}", crate::util::js_slice(ch, 60))); }
     })
 }

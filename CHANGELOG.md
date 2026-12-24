@@ -7,6 +7,14 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.28.0] – 2026-12-24
+
+- Neu: **Opus 5.6 und Sonnet 5.6** in der Modellliste – auch wenn das installierte Claude Code (Kanal „stable“) sie noch
+  nicht selbst meldet. Gekoppelte Handys und PCs bekommen dieselbe Liste.
+- Neu: **Swapline meldet neue Versionen von Claude Code** (beim Start und alle 6 Stunden). „Aktualisieren“ installiert sie
+  über Claude Code selbst und stellt es auf den Kanal „latest“; prüfen geht auch in den Einstellungen. Abgefragt wird nur
+  die Versionsnummer bei Anthropic (downloads.claude.ai); „Updates: Aus“ schaltet auch diese Prüfung ab.
+
 ## [0.27.3] – 2026-12-24
 
 - Behoben: **Nach dem Umstieg von 0.25 (Electron) fehlten Chats, oder es erschien ein alter Stand**, wenn im neuen Speicher

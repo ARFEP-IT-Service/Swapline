@@ -422,7 +422,9 @@ async fn models(app: &Arc<App>, refresh: bool) -> Value {
     let Some(r) = found else { return empty };
     let commands: Vec<Value> = r["commands"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["name"].is_string()).map(|c| json!({
         "name": c["name"], "description": js_slice(c["description"].as_str().unwrap_or(""), 300), "argumentHint": js_slice(c["argumentHint"].as_str().unwrap_or(""), 80) })).collect();
-    let out = json!({ "models": if r["models"].is_array() { r["models"].clone() } else { json!([]) }, "account": r["account"], "commands": commands });
+    let mut models = r["models"].as_array().cloned().unwrap_or_default();
+    crate::new_models::add_new_models(&mut models);
+    let out = json!({ "models": models, "account": r["account"], "commands": commands });
     if out["models"].as_array().map(|a| !a.is_empty()).unwrap_or(false) { *MODELS.lock().unwrap() = Some(out.clone()); }
     out
 }

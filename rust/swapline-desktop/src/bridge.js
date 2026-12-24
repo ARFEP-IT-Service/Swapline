@@ -133,5 +133,11 @@
       install: () => call('update:install'),
       onStatus: on('update:status'),
     },
+    claudeUpdate: {
+      state: () => call('claudeUpdate:state'),
+      check: () => call('claudeUpdate:check'),
+      install: () => call('claudeUpdate:install'),
+      onStatus: on('claudeUpdate:status'),
+    },
   };
 })();

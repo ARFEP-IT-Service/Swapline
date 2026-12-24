@@ -52,7 +52,7 @@ data class OpenTab(val id: String, val title: String, val profileId: String, val
 data class HistoryEntry(val sessionId: String, val title: String, val cwd: String, val mtime: Long)
 data class ModelOpt(val value: String, val name: String, val description: String)
 // Aktuelle Claude-Modelle (wie FALLBACK_MODELS in Swapline am PC), falls Claude Code am Haupt-PC keine Liste liefert
-val FALLBACK_MODELS = listOf(ModelOpt("claude-fable-5-1", "Fable 5.1", ""), ModelOpt("claude-opus-5-5", "Opus 5.5", ""), ModelOpt("claude-sonnet-5-5", "Sonnet 5.5", ""), ModelOpt("claude-haiku-5-5", "Haiku 5.5", ""))
+val FALLBACK_MODELS = listOf(ModelOpt("claude-opus-5-6", "Opus 5.6", ""), ModelOpt("claude-fable-5-2", "Fable 5.2", ""), ModelOpt("claude-sonnet-5-6", "Sonnet 5.6", ""), ModelOpt("claude-haiku-5-5", "Haiku 5.5", ""))
 // /-Befehle und Skills eines Kontos (vom Haupt-PC, wie die Auswahl im Eingabefeld am PC)
 data class CmdOpt(val name: String, val description: String, val hint: String)
 // SSH-Server des Haupt-PCs (nur mit Freigabe „SSH-Server“ am PC) – Chats laufen über den Haupt-PC

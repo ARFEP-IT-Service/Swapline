@@ -408,5 +408,18 @@
     && (await api.files.open(WORK, 'probe.png')).ok && !!(await api.files.open(WORK, 'skript.bat')).error && (await api.files.open(WORK, 'skript.bat', true)).ok, JSON.stringify({ okInfo, batInfo }));
   check('Datei öffnen: außerhalb der Ordner, Netzwerkpfade und Unsinn abgelehnt', !(await api.files.info(WORK, ['C:', 'Windows', 'win.ini'].join(BS))).ok
     && !(await api.files.info(WORK, BS + BS + 'server' + BS + 'x.txt')).ok && !(await api.files.info(WORK, '..' + BS + '..' + BS + 'x')).ok && !!(await api.files.open('', 'probe.png')).error);
+  // Claude-Code-Update: Hinweis mit Knopf, „Später“ gilt je Version, ohne neue Version kein Hinweis
+  localStorage.removeItem('swapline.ccDismissed');
+  showClaudeUpdate({ status: 'latest', current: '2.1.358' });
+  const ccNone = !$('#cc-banner');
+  showClaudeUpdate({ status: 'available', current: '2.1.352', version: '2.1.358' });
+  const ccShown = $('#cc-banner')?.textContent.includes('2.1.358') && !!$('#cc-banner button.primary');
+  $('#cc-banner button.ghost').click();
+  showClaudeUpdate({ status: 'available', current: '2.1.352', version: '2.1.358' });
+  const ccLater = !$('#cc-banner');
+  showClaudeUpdate({ status: 'available', current: '2.1.352', version: '2.1.359' });
+  const ccNext = !!$('#cc-banner');
+  showClaudeUpdate({ status: 'idle' }); localStorage.removeItem('swapline.ccDismissed');
+  check('Claude-Code-Update: Hinweis, „Später“ je Version', ccNone && ccShown && ccLater && ccNext && !$('#cc-banner'), JSON.stringify({ ccNone, ccShown, ccLater, ccNext }));
   return T;
 })()

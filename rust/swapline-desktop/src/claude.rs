@@ -116,7 +116,9 @@ async fn probe_models(profile: &Value) -> Value {
     let commands: Vec<Value> = r["commands"].as_array().cloned().unwrap_or_default().into_iter().filter(|c| c["name"].is_string()).map(|c| json!({
         "name": c["name"], "description": crate::util::js_slice(c["description"].as_str().unwrap_or(""), 300), "argumentHint": crate::util::js_slice(c["argumentHint"].as_str().unwrap_or(""), 80) })).collect();
     let mut out = base;
-    out["models"] = if r["models"].is_array() { r["models"].clone() } else { json!([]) };
+    let mut models = r["models"].as_array().cloned().unwrap_or_default();
+    crate::new_models::add_new_models(&mut models);
+    out["models"] = json!(models);
     out["account"] = r["account"].clone();
     out["commands"] = json!(commands);
     out

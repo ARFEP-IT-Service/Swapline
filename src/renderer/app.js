@@ -2134,6 +2134,41 @@ async function installUpdate() {
 api.update.onStatus(showUpdate);
 api.update.state().then(showUpdate);
 
+// Updates für Claude Code: neue Versionen bringen neue Modelle und Befehle. Installiert Claude Code selbst, nur auf Klick.
+let ccInfo = { status: 'idle' };
+const ccDismissed = () => localStorage.getItem('swapline.ccDismissed') || '';
+function ccText(st = ccInfo) {
+  return {
+    idle: _('Noch nicht geprüft.'), checking: _('Suche nach Updates …'),
+    available: _('Claude Code {v} ist verfügbar (installiert: {c}).', { v: st.version, c: st.current }),
+    installing: _('Claude Code {v} wird installiert …', { v: st.version }),
+    updated: _('Claude Code ist jetzt {v} – gilt für neu gestartete Chats.', { v: st.current }),
+    latest: _('Claude Code ist aktuell ({v}).', { v: st.current }),
+    error: _('Claude-Code-Update fehlgeschlagen: {e}', { e: st.error || _('unbekannter Fehler') }),
+  }[st.status] || '';
+}
+function showClaudeUpdate(st) {
+  const before = ccInfo.status;
+  ccInfo = st;
+  const info = $('#cc-info'); if (info) info.textContent = ccText(st);
+  const btn = $('#cc-install'); if (btn) btn.hidden = st.status !== 'available';
+  const chk = $('#cc-check'); if (chk) chk.disabled = ['checking', 'installing'].includes(st.status);
+  $('#cc-banner')?.remove();
+  if (before === 'installing' && st.status === 'updated') {
+    toast(ccText(st));
+    for (const p of store.profiles) loadModels(p.id, true).then(() => { const t = currentTab(); if (t && !t.host && t.profileId === p.id) renderChatChip(t); });
+  }
+  if (before === 'installing' && st.status === 'error') toast(ccText(st));
+  if (st.status !== 'installing' && (st.status !== 'available' || ccDismissed() === st.version)) return;
+  document.body.append(el('div', { id: 'cc-banner' },
+    el('span', { title: ccText(st) }, st.status === 'installing' ? ccText(st) : _('Claude Code {v} verfügbar', { v: st.version })),
+    st.status === 'available' ? el('button', { class: 'primary', title: CC_HINT(), onclick: installClaudeUpdate }, _('Aktualisieren')) : null,
+    st.status === 'available' ? el('button', { class: 'ghost', title: _('Später'), onclick: () => { localStorage.setItem('swapline.ccDismissed', st.version); $('#cc-banner')?.remove(); } }, icon(ICONS.x)) : null));
+}
+const CC_HINT = () => _('Installiert die neueste Version über Claude Code selbst und stellt es auf den Kanal „latest“ (immer die neueste Version).');
+async function installClaudeUpdate() { if (!(await api.claudeUpdate.install())) toast(_('Update ist nicht mehr verfügbar')); }
+if (api.claudeUpdate) { api.claudeUpdate.onStatus(showClaudeUpdate); api.claudeUpdate.state().then(showClaudeUpdate); }
+
 api.onNotifyClick(tabId => { if (tabs.some(x => x.id === tabId)) { view = 'chats'; setSeg(); openTab(tabId); } });
 api.onUsage(u => { store.usage = u; renderUsage(); });
 
@@ -2213,7 +2248,7 @@ let attachments = [];
 const IMG_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 // Aktuelle Claude-Modelle als Ersatz, falls Claude Code keine Liste liefert (älteres Claude Code, Abfrage fehlgeschlagen).
 // Normalerweise kommt die Liste von Claude Code selbst – dann stehen dort auch neue Modelle, sobald Claude Code sie kennt.
-const FALLBACK_MODELS = [['claude-fable-5-1', 'Fable 5.1'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']];
+const FALLBACK_MODELS = [['claude-opus-5-6', 'Opus 5.6'], ['claude-fable-5-2', 'Fable 5.2'], ['claude-sonnet-5-6', 'Sonnet 5.6'], ['claude-haiku-5-5', 'Haiku 5.5']];
 function renderAttachments() {
   const bar = $('#attachbar');
   bar.hidden = !attachments.length;
@@ -2776,6 +2811,11 @@ function openSettings() {
       el('button', { id: 'update-restart', class: 'primary', style: 'align-self:flex-end', hidden: !['ready', 'available'].includes(updateInfo.status), onclick: installUpdate }, updateInfo.status === 'ready' ? _('Jetzt neu starten') : _('Herunterladen'))),
     el('p', { class: 'hint', id: 'update-info' }, updateText()),
     el('p', { class: 'hint' }, _('Swapline fragt dazu nur bei GitHub (github.com/ARFEP-IT-Service/Swapline) nach neuen Versionen – ohne Konto- oder Nutzungsdaten.')),
+    api.claudeUpdate ? el('div', { class: 'row' },
+      el('p', { class: 'hint', id: 'cc-info', style: 'flex:1;margin:0' }, ccText()),
+      el('button', { id: 'cc-check', class: 'ghost', disabled: ['checking', 'installing'].includes(ccInfo.status), onclick: () => api.claudeUpdate.check() }, _('Claude Code prüfen')),
+      el('button', { id: 'cc-install', class: 'primary', title: CC_HINT(), hidden: ccInfo.status !== 'available', onclick: installClaudeUpdate }, _('Aktualisieren'))) : null,
+    api.claudeUpdate ? el('p', { class: 'hint' }, _('Für Claude Code fragt Swapline bei Anthropic (downloads.claude.ai) nur die neueste Versionsnummer ab.') + ' ' + CC_HINT()) : null,
     el('div', { class: 'about' },
       el('img', { src: BRAND.logo(isDark()), alt: 'ARFEP' }),
       el('div', {},

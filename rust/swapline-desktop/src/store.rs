@@ -96,4 +96,5 @@ pub fn profile(id: &Value) -> Option<Value> {
     let id = id.as_str()?;
     get()["profiles"].as_array()?.iter().find(|p| p["id"].as_str() == Some(id)).cloned()
 }
+pub fn default_profile() -> Value { get()["profiles"].as_array().and_then(|a| a.iter().find(|p| p["isDefault"] == json!(true)).cloned()).unwrap_or_else(|| json!({ "isDefault": true })) }
 pub fn settings() -> Value { get()["settings"].clone() }

@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod cc_update;
 mod claude;
 mod client;
 mod core;
@@ -18,6 +19,8 @@ mod sessions;
 mod ssh;
 mod state;
 mod store;
+#[path = "../../shared/new_models.rs"]
+mod new_models;
 mod update;
 mod upnp;
 mod util;
@@ -56,8 +59,11 @@ fn busy_chats() -> usize { app::app().st.lock().unwrap().sessions.values().filte
 
 fn main() {
     migrate::legacy_store();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| app::focus_main()))
+    // Nur eine Swapline je Benutzer. Testläufe mit eigenem Datenordner (Debug-Build) dürfen neben der installierten laufen.
+    let own_profile = cfg!(debug_assertions) && std::env::var("SWAPLINE_PROFILE").map(|p| !p.is_empty()).unwrap_or(false);
+    let mut builder = tauri::Builder::default();
+    if !own_profile { builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| app::focus_main())); }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![ipc])
@@ -153,5 +159,6 @@ async fn start_background() {
     }
     if store::get().pointer("/remoteHost/enabled") == Some(&json!(true)) { if let Err(e) = host::start().await { util::log(&format!("Fernzugriff: {e}")); } }
     update::init();
+    cc_update::init();
     let _ = app::app().handle.get_webview_window("main");
 }

@@ -4,6 +4,8 @@ mod config;
 mod core;
 mod daemon;
 mod http;
+#[path = "../../shared/new_models.rs"]
+mod new_models;
 mod remote;
 mod update;
 mod util;

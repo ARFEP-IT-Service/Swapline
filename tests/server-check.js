@@ -106,6 +106,7 @@ async function op(o) { let r; const p = new Promise(x => { r = x; }); const s = 
     const us = (await client.call('store:get', [])).usage?.server;
     check('Server: Limits und Gegenwert für das Handy', us?.limits?.unifiedWindows?.five_hour?.utilization === 0.42 && Math.abs((us.costUsd || 0) - 0.25) < 1e-9 && fs.existsSync(path.join(process.env.SWAPLINE_SERVER_DIR, 'usage.json')), JSON.stringify(us));
     const mdl = await client.call('profiles:models', [{ id: 'server' }]);
+    check('Server: Opus 5.6 vor dem Vorgänger ergänzt', mdl?.models?.findIndex(m => m.value === 'claude-opus-5-6') === 1 && mdl.models.some(m => m.value === 'claude-opus-5-5' && m.overflow), JSON.stringify(mdl?.models).slice(0, 300));
     check('Server: Modelle von Claude Code (initialize)', mdl?.models?.some(m => m.value === 'claude-fable-5-1') && mdl.commands?.[0]?.name === 'review', JSON.stringify(mdl).slice(0, 200));
 
     // Angriffstest: neues Gerät ohne Häkchen darf kein „!“ und kein „Alles erlauben“

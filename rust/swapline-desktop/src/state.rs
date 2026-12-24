@@ -47,6 +47,7 @@ pub struct State {
     pub clients: HashMap<String, crate::client::Client>,
     pub ssh_state: HashMap<String, Value>,
     pub update: Value,
+    pub cc_update: Value, // Claude Code: { status, current, version }
     pub tabs_gen: u64,
     pub store_gen: u64,
     pub pair_window: Option<crate::host::PairWindow>,
