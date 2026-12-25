@@ -120,6 +120,8 @@ pub fn open_path(p: &Value) -> Value {
 // Externe Links nur über https in den Standard-Browser
 pub fn open_external(url: &str) -> bool {
     match url::Url::parse(url) {
+        // Tests öffnen keinen Browser, sie bekommen die Adresse gemeldet
+        Ok(u) if u.scheme() == "https" && crate::test_mode() => { emit("test:link", json!(u.as_str())); true }
         Ok(u) if u.scheme() == "https" => { let _ = app().handle.opener().open_url(u.as_str(), None::<&str>); true }
         Ok(u) => { log(&format!("Link abgelehnt (nur https erlaubt): {}:", u.scheme())); false }
         Err(_) => { log(&format!("Link abgelehnt (ungültig): {}", crate::util::js_slice(url, 200))); false }

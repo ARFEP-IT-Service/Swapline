@@ -7,6 +7,11 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.33.2] – 2026-12-25
+
+- Behoben: **Links im Chat öffnen sich wieder** im Standard-Browser, per Klick und per Strg-Klick. Seit der Rust-Version passierte
+  dabei nichts. Geöffnet werden weiterhin nur https-Adressen.
+
 ## [0.33.1] – 2026-12-25
 
 - Behoben: **Lange Chats öffnen sofort.** Der Chat erscheint gleich, geladen werden zuerst die letzten Nachrichten; ältere kommen

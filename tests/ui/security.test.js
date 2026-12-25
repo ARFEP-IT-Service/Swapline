@@ -13,6 +13,20 @@
   const div = document.createElement('div');
   div.innerHTML = md('[a](file:///C:/x) [b](//host/share) [c](../x) [d](https://arfep.de) ![i](https://example.com/a.png)');
   check('DOMPurify: nur https-Links bleiben, Bilder laden nichts von selbst', JSON.stringify([...div.querySelectorAll('a')].map(a => a.getAttribute('href'))) === JSON.stringify([null, null, null, 'https://arfep.de']) && [...div.querySelectorAll('img')].every(i => !i.hasAttribute('src')), div.innerHTML);
+  if (window.__TAURI__) { // echte Klicks auf Links: jede Art landet genau einmal beim Hauptprozess (im Test ohne Browser)
+    const opened = []; const off = await window.__TAURI__.event.listen('test:link', e => opened.push(e.payload));
+    const box = document.createElement('div'); document.body.append(box);
+    box.innerHTML = md('[x](https://example.com/chat) [y](file:///C:/Windows/)');
+    const a = box.querySelector('a[href]'), plain = document.createElement('a'); plain.href = 'https://example.com/info'; plain.textContent = 'i'; box.append(plain);
+    const hit = async (n, o = {}) => { opened.length = 0; n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, ...o })); await sleep(500); return opened.join(); };
+    const r = [await hit(a), await hit(a, { ctrlKey: true }), await hit(plain), await hit(plain, { ctrlKey: true })];
+    check('Link im Chat öffnet per Klick', r[0] === 'https://example.com/chat', r[0]);
+    check('Link im Chat öffnet per Strg-Klick', r[1] === 'https://example.com/chat', r[1]);
+    check('Link in der Oberfläche öffnet per Klick und Strg-Klick', r[2] === 'https://example.com/info' && r[3] === r[2], r.slice(2).join(' | '));
+    opened.length = 0; window.open('file:///C:/Windows/'); window.open('http://example.com/'); await sleep(400);
+    check('Neues Fenster: andere Ziele als https werden abgelehnt', !opened.length, opened.join());
+    off(); box.remove();
+  }
   div.innerHTML = md('<img src="https://example.com/x.png" onerror="alert(1)"> <img src="javascript:alert(1)"> <img src="file:///C:/x.png">');
   check('DOMPurify: eingeschleuste Bilder ohne src und ohne Ereignisse', [...div.querySelectorAll('img')].every(i => !i.hasAttribute('src') && !i.hasAttribute('onerror')) && !/javascript:/i.test(div.innerHTML), div.innerHTML);
   div.innerHTML = md('<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" srcset="//host/s/a.png"> <span style="background:url(//host/s/a)">x</span>');

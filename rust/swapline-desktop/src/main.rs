@@ -66,7 +66,8 @@ fn main() {
     if !own_profile { builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| app::focus_main())); }
     builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        // Ohne das Klick-Skript des Plugins: es fängt „_blank“- und Strg-Klicks ab und scheitert dann an unseren Rechten
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .register_uri_scheme_protocol("artifact", |ctx, req| {
             if ctx.webview_label() != "main" { return tauri::http::Response::builder().status(404).body(Vec::new()).unwrap(); }
             artifact::serve(req.uri().path(), || ctx.app_handle().asset_resolver().get("vendor/mermaid.min.js".into()).map(|a| a.bytes))
@@ -98,6 +99,8 @@ fn main() {
                     files::open_external(url.as_str());
                     false
                 })
+                // Links mit „_blank“, Strg-Klick, mittlere Maustaste: nie ein neues Fenster, https geht in den Standard-Browser
+                .on_new_window(|url, _| { files::open_external(url.as_str()); tauri::webview::NewWindowResponse::Deny })
                 .on_page_load(|w, p| {
                     if p.event() != tauri::webview::PageLoadEvent::Finished { return; }
                     if let (true, Ok(file)) = (test_mode(), std::env::var("SWAPLINE_TEST_JS")) {
