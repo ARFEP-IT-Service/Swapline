@@ -378,6 +378,20 @@
   check('Bearbeiten: Abbrechen leert Feld und Leiste', !tEd.editFrom && !$('#edit-bar') && $('#input').value === '');
   check('Bearbeiten: nicht bei Chats eines Haupt-PCs oder Geräts', !canEdit({ host: 'x' }, mes[1]) && !canEdit({ deviceChat: 'Handy' }, mes[1]) && !canEdit({ mirror: true }, mes[1]));
   tabs.splice(tabs.indexOf(tEd), 1);
+  // Neben den Punkten steht, was Claude gerade tut und wie lange schon
+  { const ts = makeTab({ title: 'Schritt' }); ts.running = true; tabs.push(ts); await openTab(ts.id);
+  const step = () => ts.typingEl.querySelector('.step').textContent, ev = event => ingest(ts, { type: 'stream_event', event });
+  const s0 = step(); ev({ type: 'content_block_start', content_block: { type: 'thinking' } });
+  const s1 = step(); ts.step.since -= 83000; await sleep(1200); const s2 = step();
+  ev({ type: 'content_block_stop' }); ev({ type: 'content_block_start', content_block: { type: 'tool_use', name: 'Write' } }); const s3 = step();
+  ingest(ts, { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'st1', name: 'Bash', input: { command: 'npm test', description: 'Tests laufen' } }] } }); ev({ type: 'content_block_stop' }); const s4 = step();
+  ingest(ts, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'st1', content: 'ok' }] } }); showStep(ts); const s5 = step();
+  ingest(ts, { type: 'control_request', request_id: 'sr1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'x' } } }); showStep(ts); const s6 = step();
+  check('Schrittanzeige: Nachdenken mit laufender Zeit', s0 === _('Claude arbeitet') && s1 === _('Denkt nach') && /· 1:2[3-6]$/.test(s2), [s0, s1, s2].join(' | '));
+  check('Schrittanzeige: Werkzeug vorbereiten, ausführen, fertig, Rückfrage', s3 === _('Bereitet vor: {tool}', { tool: toolLabel('Write') }) && s4 === toolLabel('Bash') + ': Tests laufen' && s5 === _('Claude arbeitet') && s6 === _('Wartet auf deine Antwort'), [s3, s4, s5, s6].join(' | '));
+  ingest(ts, { type: 'result', subtype: 'success', duration_ms: 1 });
+  check('Schrittanzeige: am Ende weg', ts.typingEl.hidden && !ts.step && !ts.block);
+  tabs.splice(tabs.indexOf(ts), 1); }
   // Vorlesen: satzweise während des Streamens, Code-Blöcke nicht, Rest am Ende; im Test wird nichts abgespielt
   const said = [];
   const realSpeak = speechSynthesis.speak.bind(speechSynthesis);

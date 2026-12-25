@@ -1417,8 +1417,8 @@ function renderMessages(keepFromBottom) {
     if (!it.el) continue;
     if (it.kind === 'tool' && mode === 'compact' && !showsArt(t, it)) placeTool(it.el, null, wrap); else wrap.append(it.el);
   }
-  t.typingEl = el('div', { class: 'typing', hidden: !(t.running && !t.streamItem) }, el('i'), el('i'), el('i'));
-  wrap.append(t.typingEl);
+  t.typingEl = el('div', { class: 'typing', hidden: !(t.running && !t.streamItem) }, el('i'), el('i'), el('i'), el('span', { class: 'step' }));
+  wrap.append(t.typingEl); showStep(t);
   box.replaceChildren(wrap);
   renderQuestions(t);
   if (keepTop != null) { box.scrollTop = keepTop; return; }
@@ -1588,7 +1588,31 @@ function showImage(url, alt) {
 }
 function setTyping(t) {
   if (t.typingEl && shownInPane(t.id)) t.typingEl.hidden = !(t.running && !t.streamItem);
+  showStep(t);
 }
+// Neben den Punkten: was Claude gerade tut und seit wann (Nachdenken kann minutenlang dauern und sah sonst wie Stillstand aus)
+function stepOf(t) {
+  for (let i = t.items.length - 1; i >= Math.max(0, t.items.length - 60); i--) {
+    const it = t.items[i];
+    if (it.kind === 'result') break;
+    if (['perm', 'question', 'plan'].includes(it.kind) && !it.answered) return ['ask' + it.requestId, _('Wartet auf deine Antwort')];
+    if (it.kind === 'tool' && it.result == null) return ['tool' + it.id, [toolLabel(it.name), String(toolSummary(it.name, it.input) || '').replace(/\s+/g, ' ').slice(0, 90)].filter(Boolean).join(': ')];
+  }
+  if (t.block?.type === 'thinking') return ['think' + t.block.n, _('Denkt nach')];
+  if (t.block?.type === 'tool_use') return ['prep' + t.block.n, _('Bereitet vor: {tool}', { tool: toolLabel(t.block.name) })];
+  return ['work', _('Claude arbeitet')];
+}
+function showStep(t) {
+  if (!t.running) { t.step = t.block = null; return; }
+  const [key, text] = stepOf(t);
+  if (t.step?.key !== key) t.step = { key, since: Date.now() };
+  const s = t.typingEl?.querySelector('.step');
+  if (!s || t.typingEl.hidden) return;
+  const sec = Math.floor((Date.now() - t.step.since) / 1000);
+  const line = text + (sec >= 3 ? ` · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : '');
+  if (s.textContent !== line) s.textContent = line;
+}
+setInterval(() => { if (!document.hidden) for (const t of tabs) if (t.running && t.typingEl?.isConnected) showStep(t); }, 1000);
 
 function renderItem(t, it) {
   switch (it.kind) {
@@ -1599,7 +1623,7 @@ function renderItem(t, it) {
       it.time || canEdit(t, it) ? el('div', { class: 'msg-time' }, it.time ? msgTime(it.time) + (it.from ? ' · ' + _('von {name}', { name: it.from }) : '') : '',
         canEdit(t, it) ? el('button', { class: 'edit-msg', title: _('Bearbeiten und ab hier neu weitermachen'), onclick: () => startEdit(t, it) }, '✎ ' + _('Bearbeiten')) : null) : null,
       it.queued ? el('div', { class: 'queued' }, el('span', {}, _('Claude liest das nach dem laufenden Schritt.')),
-        el('button', { class: 'ghost small', title: _('Bricht den laufenden Schritt ab, Claude antwortet sofort auf diese Nachricht'), onclick: e => { e.currentTarget.disabled = true; tapi(t).session.interrupt(t.id); } }, _('Jetzt antworten'))) : null);
+        el('button', { class: 'ghost small', title: _('Bricht den laufenden Schritt ab. Was Claude dafür schon überlegt hat, geht verloren.'), onclick: e => { e.currentTarget.disabled = true; tapi(t).session.interrupt(t.id); } }, _('Abbrechen und jetzt antworten'))) : null);
     case 'ai': {
       const b = el('div', { class: 'bubble md' + (it.streaming ? ' streaming' : ''), html: md(it.streaming ? streamingMarkdown(it.text) : it.text) });
       const embeds = el('div', { class: 'file-embeds' });
@@ -1930,6 +1954,8 @@ function ingest(t, m, fromHistory = false) {
     case 'stream_event': {
       const ev = m.event;
       if (m.parent_tool_use_id) break; // Text von Unter-Agenten nicht in den Hauptchat
+      if (ev?.type === 'content_block_start') { t.block = { type: String(ev.content_block?.type || '').replace('redacted_', ''), name: String(ev.content_block?.name || ''), n: (t.blockNo = (t.blockNo || 0) + 1) }; showStep(t); }
+      else if (ev?.type === 'content_block_stop' || ev?.type === 'message_stop') { t.block = null; showStep(t); }
       if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
         if (!t.streamItem) { t.streamItem = { kind: 'ai', text: '', streaming: true, time: Date.now() }; appendItem(t, t.streamItem); setTyping(t); }
         t.streamItem.text += ev.delta.text;

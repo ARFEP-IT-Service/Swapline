@@ -7,6 +7,12 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.34.0] – 2026-12-25
+
+- Neu: **Neben den Punkten steht, was Claude gerade macht und wie lange schon**, zum Beispiel „Denkt nach · 1:23“ oder
+  „Befehl: Alle Tests ausführen · 0:12“. Langes Nachdenken sah bisher aus, als wäre der Chat stehen geblieben.
+- „Jetzt antworten“ heißt jetzt „Abbrechen und jetzt antworten“: Was Claude für den laufenden Schritt überlegt hat, geht dabei verloren.
+
 ## [0.33.2] – 2026-12-25
 
 - Behoben: **Links im Chat öffnen sich wieder** im Standard-Browser, per Klick und per Strg-Klick. Seit der Rust-Version passierte
