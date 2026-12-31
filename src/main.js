@@ -776,7 +776,10 @@ handle('history:loadSession', (_e, { profileId, sessionId, cwd, turns, before, t
   const empty = paged ? { msgs: [], start: 0, total: 0 } : [];
   if (!p) return empty;
   const file = findSessionFile(p, sessionId, cwd);
-  if (!file) { if (sessionId && !UUID_RE.test(String(sessionId))) logError('history:loadSession abgelehnt: ungültige Session-ID'); return empty; }
+  if (!file) { if (sessionId && !UUID_RE.test(String(sessionId))) logError('history:loadSession abgelehnt: ungültige Session-ID');
+    // Datei weg (Claude Code löscht lange nicht benutzte Verläufe): der Oberfläche sagen, nicht nur „leer“
+    else if (sessionId && tail === true && !_e?.remote && before == null && fs.existsSync(path.join(p.configDir, 'projects'))) return { msgs: [], start: 0, missing: true };
+    return empty; }
   if (tail === true && !_e?.remote) return artifacts === true ? tailArtifacts(file, before) : tailTranscript(file, paged ? turns : 0, before);
   const all = loadTranscript(file);
   return paged ? pageTranscript(all, turns, before) : all;

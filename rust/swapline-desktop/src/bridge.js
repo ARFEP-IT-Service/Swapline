@@ -61,6 +61,10 @@
       loadSession: data => invoke('history:loadSession', data),
       search: (profileId, query) => invoke('history:search', { profileId, query }),
     },
+    backup: {
+      info: () => call('backup:info'), set: on => call('backup:set', on), pick: () => call('backup:pick'), run: () => call('backup:run'),
+      lost: () => call('backup:lost'), restore: data => call('backup:restore', data),
+    },
     dictate: () => invoke('dictation:start'),
     session: {
       send: (tab, content) => invoke('session:send', { tab, content }),

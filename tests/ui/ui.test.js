@@ -378,6 +378,34 @@
   check('Bearbeiten: Abbrechen leert Feld und Leiste', !tEd.editFrom && !$('#edit-bar') && $('#input').value === '');
   check('Bearbeiten: nicht bei Chats eines Haupt-PCs oder Geräts', !canEdit({ host: 'x' }, mes[1]) && !canEdit({ deviceChat: 'Handy' }, mes[1]) && !canEdit({ mirror: true }, mes[1]));
   tabs.splice(tabs.indexOf(tEd), 1);
+  // Verlaufsdatei von Claude Code gelöscht: verständlicher Hinweis, die nächste Nachricht beginnt neu
+  {
+    const gone = '66666666-6666-4666-8666-666666666666', hint = _('Der alte Verlauf dieses Chats ist nicht mehr auf diesem PC. Claude Code löscht Verläufe, die lange nicht benutzt wurden. Mit deiner nächsten Nachricht beginnt hier eine neue Unterhaltung, Claude kennt das Frühere dann nicht mehr.');
+    const tg = makeTab({ title: 'Weg', sessionId: gone, cwd: WORK, loaded: false }); tabs.push(tg); await openTab(tg.id);
+    check('Verlauf gelöscht: Hinweis statt leerem Chat, Sitzung gelöst', tg.sessionId === null && $('#messages').textContent.includes(hint) && tabs.includes(tg), tg.sessionId + ' ' + $('#messages').textContent.slice(0, 120));
+    Object.assign(tg, { sessionId: gone, running: true, items: [{ kind: 'me', text: 'hallo' }] });
+    ingest(tg, { type: 'result', subtype: 'error_during_execution', is_error: true, duration_ms: 0, errors: ['No conversation found with session ID: ' + gone] });
+    await sleep(150);
+    const txt = $('#messages').textContent;
+    check('Verlauf fehlt beim Senden: klare Meldung, danach geht es neu weiter', !tg.running && tg.sessionId === null && txt.includes('hallo') && txt.includes(hint) && txt.includes(_('Deine letzte Nachricht kam nicht an. Bitte schick sie noch einmal.')) && !txt.includes(errorLabel('error_during_execution')), txt.slice(0, 200));
+    tabs.splice(tabs.indexOf(tg), 1);
+  }
+  // Chats sichern: aus → Ordner leer, an → alle Verläufe kopiert (nur in der Rust-App)
+  if (api.backup) {
+    const b0 = await api.backup.info(), b1 = await api.backup.set(true), b2 = await api.backup.run();
+    check('Sicherung: Standard aus, Einschalten sichert sofort, danach nichts doppelt', !b0.on && b0.count === 1 && b1.on && b1.count > 1 && b1.at > 0 && !b1.errors && b2.copied === 0 && b2.count === b1.count, JSON.stringify([b0, b1, b2]));
+    openSettings(); await sleep(200);
+    check('Sicherung: Stand in den Einstellungen', $('#modal-root .backup-state')?.textContent.includes(_('Zuletzt gesichert: {t} · {n} Chats, {s}', { t: '', n: '', s: '' }).split(':')[0]), $('#modal-root .backup-state')?.textContent);
+    $('#modal-root').replaceChildren();
+    const LOST = '99999999-9999-4999-8999-999999999999', l0 = await api.backup.lost();
+    await openLostChats(); const shown = $('#modal-root').textContent; $('#modal-root').replaceChildren();
+    check('Sicherung: fehlender Chat steht in der Liste', l0.length === 1 && l0[0].sessionId === LOST && shown.includes('Nur in der Sicherung'), JSON.stringify(l0));
+    const tb = makeTab({ title: 'Gesichert', sessionId: LOST, cwd: WORK, loaded: false }); tabs.push(tb); await openTab(tb.id);
+    check('Sicherung: beim Öffnen kommt der fehlende Verlauf von selbst zurück', tb.sessionId === LOST && $('#messages').textContent.includes('Nur in der Sicherung'), $('#messages').textContent.slice(0, 200));
+    tabs.splice(tabs.indexOf(tb), 1);
+    check('Sicherung: vorhandener Chat und Unsinn werden nicht zurückgeholt', (await api.backup.lost()).length === 0 && !(await api.backup.restore({ profileId: 'test', sessionId: '44444444-4444-4444-8444-444444444444' })).ok && !(await api.backup.restore({ profileId: '../x', sessionId: '..' })).ok && !(await api.backup.restore({ profileId: 'test', sessionId: '../../x' })).ok);
+    await api.backup.set(false);
+  }
   // Neben den Punkten steht, was Claude gerade tut und wie lange schon
   { const ts = makeTab({ title: 'Schritt' }); ts.running = true; tabs.push(ts); await openTab(ts.id);
   const step = () => ts.typingEl.querySelector('.step').textContent, ev = event => ingest(ts, { type: 'stream_event', event });

@@ -7,6 +7,15 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.35.0] – 2026-12-31
+
+- Neu: **Chats sichern** (Einstellungen → „Chats sichern“, Standard aus): kopiert die Verläufe aller Konten kurz nach dem Start und
+  alle 30 Minuten in einen Ordner deiner Wahl. In der Sicherung wird nichts gelöscht. Sie enthält keine Anmeldedaten und ist nicht
+  verschlüsselt.
+- Neu: Fehlt ein Verlauf, holt Swapline ihn beim Öffnen des Chats aus der Sicherung zurück. „Zurückholen“ zeigt alle fehlenden Chats.
+- Behoben: Hat Claude Code einen lange nicht benutzten Verlauf gelöscht (Standard: nach 30 Tagen), stand im Chat nur „Fehler während
+  der Ausführung“, und er ließ sich nicht fortsetzen. Jetzt steht dort, was passiert ist, und die nächste Nachricht beginnt neu.
+
 ## [0.34.0] – 2026-12-25
 
 - Neu: **Neben den Punkten steht, was Claude gerade macht und wie lange schon**, zum Beispiel „Denkt nach · 1:23“ oder

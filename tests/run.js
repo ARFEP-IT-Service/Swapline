@@ -249,6 +249,10 @@ for (const file of files) {
       L.push({ type: 'user', uuid: 'u' + i, cwd: work, message: { role: 'user', content: 'Frage ' + i } }, { type: 'assistant', uuid: tool ? 'a' + i : id(i), message: { role: 'assistant', content: [{ type: 'text', text: 'Antwort ' + i }, ...(tool ? [{ type: 'tool_use', id: 'w' + i, ...tool }] : [])] } });
       if (tool) L.push({ type: 'user', uuid: id(i), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w' + i, content: 'ok' }] } });
     }
+    fs.writeFileSync(path.join(d, '44444444-4444-4444-8444-444444444444.jsonl'), JSON.stringify({ type: 'user', uuid: 'v1', cwd: work, message: { role: 'user', content: 'Aus dem Verlauf' } }) + '\n');
+    // nur noch in der Sicherung vorhandener Chat
+    const bak = path.join(userData, 'Sicherung', 'test', path.basename(d)); fs.mkdirSync(bak, { recursive: true });
+    fs.writeFileSync(path.join(bak, '99999999-9999-4999-8999-999999999999.jsonl'), JSON.stringify({ type: 'user', uuid: 'b1', cwd: work, message: { role: 'user', content: 'Nur in der Sicherung' } }) + '\n');
     fs.writeFileSync(path.join(d, '55555555-5555-4555-8555-555555555555.jsonl'), L.map(x => JSON.stringify(x)).join('\n') + '\n'); }
   // kleines Bild außerhalb des App-Ordners: die Oberfläche darf es nicht laden
   fs.writeFileSync(path.join(work, 'skript.bat'), '@echo off\r\n'); // Dateivorschau: darf nur im Explorer gezeigt, nie geöffnet werden

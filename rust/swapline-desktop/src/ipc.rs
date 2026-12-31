@@ -190,6 +190,13 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
             if let Some(l) = s["projects"].as_array_mut() { l.sort_by_key(pos); }
         }),
         // ---------- Verlauf ----------
+        // Chats sichern: nur von diesem PC aus, nie über den Fernzugriff
+        "backup:info" if local => blocking(Box::new(crate::backup::info)).await,
+        "backup:set" if local => blocking(Box::new(move || crate::backup::set_on(&a0))).await,
+        "backup:pick" if local => blocking(Box::new(crate::backup::pick)).await,
+        "backup:run" if local => blocking(Box::new(crate::backup::run)).await,
+        "backup:lost" if local => blocking(Box::new(crate::backup::lost)).await,
+        "backup:restore" if local => blocking(Box::new(move || crate::backup::restore(&a0))).await,
         "history:list" => {
             let Some(p) = crate::store::profile(&a0) else { return Ok(json!([])) };
             let untitled = tr("(ohne Titel)", "(untitled)");
@@ -206,6 +213,9 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
             let Some(p) = crate::store::profile(&a0["profileId"]) else { return Ok(empty) };
             let Some(f) = crate::sessions::find_session_file(&p, &a0["sessionId"], &a0["cwd"]) else {
                 if a0["sessionId"].is_string() && !crate::folders::is_uuid(&a0["sessionId"]) { log("history:loadSession abgelehnt: ungültige Session-ID"); }
+                // Datei weg (Claude Code löscht lange nicht benutzte Verläufe): der Oberfläche sagen, nicht nur „leer“
+                else if local && a0["tail"] == json!(true) && a0["before"].is_null() && a0["sessionId"].is_string()
+                    && p["configDir"].as_str().is_some_and(|d| std::path::Path::new(d).join("projects").is_dir()) { return Ok(json!({ "msgs": [], "start": 0, "missing": true })); }
                 return Ok(empty);
             };
             if local && a0["tail"] == json!(true) { // Chats dieses PCs: vom Ende der Datei her (before = Stelle in der Datei)

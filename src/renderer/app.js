@@ -1293,16 +1293,32 @@ const loadHistory = t => (t.histBusy ||= readHistory(t).finally(() => { t.histBu
 async function readHistory(t) {
   await attachMirror(t);
   if (!t.loading) return;
-  const sid = t.sessionId, res = await tapi(t).history.loadSession(pageArgs(t)).catch(() => null);
+  const sid = t.sessionId, load = () => tapi(t).history.loadSession(pageArgs(t)).catch(() => null);
+  let res = await load();
+  if (res?.missing && await fromBackup(t)) res = await load();
   t.loading = false;
   if (!res) { t.loaded = false; toast(_('Verlauf konnte nicht geladen werden')); rerenderTab(t); return; } // erneutes Öffnen versucht es wieder
   const r = Array.isArray(res) ? { msgs: res, start: 0 } : { ...res, msgs: Array.isArray(res.msgs) ? res.msgs : [] };
   const live = ingestPage(t, r);
+  if (r.missing && !t.running && t.sessionId === sid) lostHistory(t);
   t.olderSid = sid;
   if (r.msgs.length) t.items.push({ kind: 'sys', text: _('Bisheriger Verlauf – ab hier geht es weiter') });
   t.items.push(...live);
   if (tabs.includes(t)) { renderList(); rerenderTab(t); }
   if (t.olderFrom != null && !t.host) loadOldArtifacts(t);
+}
+// Fehlenden Verlauf aus der Sicherung zurückholen (true = wieder da)
+async function fromBackup(t) {
+  if (!api.backup || t.host || !(await api.backup.restore({ profileId: t.profileId, sessionId: t.sessionId }).catch(() => null))?.ok) return false;
+  historyCache = {};
+  toast(_('Verlauf aus der Sicherung zurückgeholt'));
+  return true;
+}
+// Claude Code löscht Verläufe, die lange (Standard: 30 Tage) nicht benutzt wurden. Fortsetzen geht dann nicht mehr: der Chat
+// bleibt stehen und beginnt mit der nächsten Nachricht eine neue Unterhaltung
+function lostHistory(t) {
+  t.sessionId = null; t.lastUuid = null; delete t.resumeAt; saveTabs();
+  t.items.push({ kind: 'sys', text: _('Der alte Verlauf dieses Chats ist nicht mehr auf diesem PC. Claude Code löscht Verläufe, die lange nicht benutzt wurden. Mit deiner nächsten Nachricht beginnt hier eine neue Unterhaltung, Claude kennt das Frühere dann nicht mehr.') });
 }
 // Artefakte aus dem noch nicht geladenen Teil des Verlaufs (nur die Schreib-Aufrufe)
 async function loadOldArtifacts(t) {
@@ -1513,7 +1529,7 @@ function b64Blob(b64, type) {
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return new Blob([u], { type });
 }
-const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+const fmtSize = n => (n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 function embedFiles(t, bubble, box, text) {
   for (const ref of fileRefs(bubble, text)) {
     const key = (t.host || '') + '|' + (t.cwd || '') + '|' + ref;
@@ -2037,6 +2053,16 @@ function ingest(t, m, fromHistory = false) {
       const c1 = typeof m.swapline_cost_delta === 'number' ? m.swapline_cost_delta : null;
       const cost = c1 != null ? ` · $${c1.toFixed(3)}` : '';
       const waiting = !fromHistory && t.items.some(it => it.queued); // bewusst abgebrochen für „Jetzt antworten“: keine Fehlermeldung
+      if (!fromHistory && !t.host && !t.mirror && !t.deviceChat && (m.startup_failure_reason === 'resume_target_not_found' || (m.errors || []).some(e => /^No conversation found with session ID/.test(e)))) {
+        clearQueued(t); setTyping(t); updateComposer(); renderList();
+        fromBackup(t).then(ok => {
+          if (!ok) lostHistory(t);
+          t.items.push({ kind: 'sys', error: true, text: _('Deine letzte Nachricht kam nicht an. Bitte schick sie noch einmal.') });
+          rerenderTab(t);
+        });
+        notifyIfHidden(t, _('Deine letzte Nachricht kam nicht an. Bitte schick sie noch einmal.'));
+        break;
+      }
       if (!waiting && (m.is_error || (m.subtype && m.subtype !== 'success'))) {
         add({ kind: 'sys', error: true, text: m.result || errorLabel(m.subtype) });
       }
@@ -2979,6 +3005,38 @@ function soundSelect() {
   });
   return e;
 }
+// Einstellungen → „Chats sichern“
+function backupRow() {
+  const box = el('div', {});
+  const act = async (e, f) => { const b = e.currentTarget; b.disabled = true; const r = await f().catch(() => null); if (r?.error) toast(r.error, null, 8000); draw(r || await api.backup.info()); return r; };
+  const draw = i => {
+    const cb = el('input', { type: 'checkbox', checked: i.on, onchange: e => act(e, () => api.backup.set(cb.checked)) });
+    const lost = el('button', { class: 'ghost', hidden: true, onclick: openLostChats });
+    fill(box, el('label', { class: 'row', style: 'margin:6px 0 2px' }, cb, _('Chats automatisch sichern')),
+      el('p', { class: 'hint' }, _('Kopiert die Verläufe aller Konten beim Start und alle 30 Minuten in diesen Ordner. Claude Code löscht Verläufe normalerweise nach 30 Tagen ohne Nutzung, die Sicherung bleibt. Sie ist nicht verschlüsselt und enthält keine Anmeldedaten.')),
+      el('div', { class: 'folder-row' }, el('span', { class: 'mono', title: i.dir }, i.dir),
+        el('button', { class: 'ghost', onclick: e => act(e, api.backup.pick) }, _('Wählen …')),
+        el('button', { class: 'ghost', disabled: !i.count, onclick: () => api.openPath(i.dir) }, _('Öffnen'))),
+      el('div', { class: 'row', style: 'margin-top:8px' },
+        el('span', { class: 'hint backup-state', style: 'flex:1' }, i.errors ? _('Beim letzten Sichern gab es Fehler. Ist der Ordner erreichbar und genug Platz frei?') : i.at ? _('Zuletzt gesichert: {t} · {n} Chats, {s}', { t: stamp(i.at), n: i.count, s: fmtSize(i.size) }) : _('Noch nichts gesichert')),
+        lost, el('button', { class: 'ghost', onclick: e => act(e, api.backup.run) }, _('Jetzt sichern'))));
+    if (i.count) api.backup.lost().then(l => { if (l.length) { lost.textContent = _('Zurückholen ({n})', { n: l.length }); lost.hidden = false; } }).catch(() => {});
+  };
+  api.backup.info().then(draw).catch(() => {});
+  return box;
+}
+// Gesicherte Chats, die Claude Code nicht mehr hat
+async function openLostChats() {
+  const list = await api.backup.lost().catch(() => []);
+  const rows = list.slice(0, 300).map(h => el('div', { class: 'row lost-chat' },
+    el('div', { style: 'flex:1;min-width:0' }, el('b', {}, sessionTitle(h)), el('div', { class: 'hint' }, [h.profile, h.cwd, stamp(h.mtime)].filter(Boolean).join(' · '))),
+    el('button', { class: 'ghost', onclick: async e => {
+      const b = e.currentTarget; b.disabled = true;
+      if (!(await api.backup.restore({ profileId: h.profileId, sessionId: h.sessionId }).catch(() => null))?.ok) { b.disabled = false; return toast(_('Der Chat ließ sich nicht zurückholen')); }
+      historyCache = {}; m.close(); toast(_('Verlauf aus der Sicherung zurückgeholt')); resumeFromHistory(h);
+    } }, _('Zurückholen'))));
+  const m = modal('lost-chats', _('Chats aus der Sicherung'), el('p', { class: 'hint' }, _('Diese Chats sind gesichert, bei Claude Code aber nicht mehr vorhanden.')), ...(rows.length ? rows : [el('p', {}, _('Keine Chats zum Zurückholen'))]));
+}
 function openSettings() {
   const s = store.settings;
   const pid = store.activeProfileId;
@@ -3057,6 +3115,7 @@ function openSettings() {
     (() => { const cb = el('input', { type: 'checkbox', checked: emojiOn() }); cb.onchange = async () => { store = await api.setSettings({ emoji: cb.checked }); renderMessages(); };
       return el('label', { class: 'row', style: 'margin:6px 0 10px' }, cb, _('Smileys in Emojis umwandeln (:D → 😄, ;) → 😉, <3 → ❤️)')); })(),
     el('label', { class: 'field' }, el('span', {}, _('Werkzeug-Aufrufe im Chat (Befehle, Lesen, Bearbeiten …)')), sel('toolView', [['all', _('Alle anzeigen')], ['compact', _('Kompakt – zu einer Zeile zusammengefasst')], ['hidden', _('Ausblenden – nur Nachrichten und Antworten')]]))),
+    ...(api.backup ? sect(_('Chats sichern'), backupRow()) : []),
     ...sect(_('Vorlesen'),
     (() => {
       const vs = speechSynthesis.getVoices();

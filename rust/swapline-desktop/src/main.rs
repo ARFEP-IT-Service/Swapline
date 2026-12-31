@@ -4,6 +4,7 @@
 
 mod artifact;
 mod app;
+mod backup;
 mod cc_update;
 mod claude;
 mod client;
@@ -175,5 +176,6 @@ async fn start_background() {
     if store::get().pointer("/remoteHost/enabled") == Some(&json!(true)) { if let Err(e) = host::start().await { util::log(&format!("Fernzugriff: {e}")); } }
     update::init();
     cc_update::init();
+    backup::init();
     let _ = app::app().handle.get_webview_window("main");
 }
