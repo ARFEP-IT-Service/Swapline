@@ -291,7 +291,7 @@ fn percent_decode(s: &str) -> Option<String> {
 fn err(e: &str) -> Value { json!({ "error": e }) }
 // Pfad (absolut oder relativ zum Ordner des Chats) → { media, data } – nur Bilddateien (Endung und Inhalt) bis 10 MB,
 // deren echter Pfad (ohne Verknüpfungen) in einem der erlaubten Ordner liegt. Sonst { error }.
-pub fn read_image(file: &Value, cwd: &str, roots: &[String]) -> Value {
+pub fn read_image(file: &Value, cwd: &str, allowed: &dyn Fn(&Path) -> bool) -> Value {
     let Some(file) = file.as_str() else { return err("ungültig") };
     if file.trim().is_empty() || js_len(file) > 1000 || file.contains('\0') { return err("ungültig"); }
     let mut f = file.trim().to_string();
@@ -303,8 +303,7 @@ pub fn read_image(file: &Value, cwd: &str, roots: &[String]) -> Value {
     if !Path::new(&f).is_absolute() && base.is_none() { return err("kein Ordner"); }
     let joined = if Path::new(&f).is_absolute() { PathBuf::from(&f) } else { Path::new(base.unwrap_or("")).join(&f) };
     let Ok(real) = std::fs::canonicalize(&joined) else { return err("nicht gefunden") };
-    let inside = |r: &String| !r.is_empty() && std::fs::canonicalize(r).map(|b| real.starts_with(b)).unwrap_or(false);
-    if !roots.iter().any(inside) { return err("nicht freigegeben"); }
+    if !allowed(&real) { return err("nicht freigegeben"); }
     let Ok(st) = std::fs::metadata(&real) else { return err("nicht gefunden") };
     if !st.is_file() || st.len() > IMAGE_MAX { return err("zu groß"); }
     let Ok(buf) = std::fs::read(&real) else { return err("nicht gefunden") };
@@ -364,7 +363,7 @@ fn sniff_ok(kind: &str, media: &str, b: &[u8]) -> bool {
 // Pfad (absolut oder relativ zum Ordner des Chats) → { kind, media, name, size, data (base64) | text } – nur Dateien mit
 // bekannter Endung und passendem Inhalt bis 25 MB (Texte 2 MB), deren echter Pfad in einem der erlaubten Ordner liegt.
 // PDF mit Inhalt: das Handy öffnet sie in der PDF-App, am PC öffnet sie das Standardprogramm.
-pub fn read_media(file: &Value, cwd: &str, roots: &[String]) -> Value {
+pub fn read_media(file: &Value, cwd: &str, allowed: &dyn Fn(&Path) -> bool) -> Value {
     let Some(file) = file.as_str() else { return err("ungültig") };
     if file.trim().is_empty() || js_len(file) > 1000 || file.contains('\0') { return err("ungültig"); }
     let mut f = file.trim().to_string();
@@ -376,8 +375,7 @@ pub fn read_media(file: &Value, cwd: &str, roots: &[String]) -> Value {
     if !Path::new(&f).is_absolute() && base.is_none() { return err("kein Ordner"); }
     let joined = if Path::new(&f).is_absolute() { PathBuf::from(&f) } else { Path::new(base.unwrap_or("")).join(&f) };
     let Ok(real) = std::fs::canonicalize(&joined) else { return err("nicht gefunden") };
-    let inside = |r: &String| !r.is_empty() && std::fs::canonicalize(r).map(|b| real.starts_with(b)).unwrap_or(false);
-    if !roots.iter().any(inside) { return err("nicht freigegeben"); }
+    if !allowed(&real) { return err("nicht freigegeben"); }
     let Ok(st) = std::fs::metadata(&real) else { return err("nicht gefunden") };
     let max = if kind == "markdown" || kind == "text" { TEXT_MAX } else { MEDIA_MAX };
     if !st.is_file() { return err("nicht gefunden"); }

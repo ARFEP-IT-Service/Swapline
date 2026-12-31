@@ -3,6 +3,12 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von Swapline am PC, der Android-App und
 Swapline Relay. Tags: `server-v<Version>`.
 
+## [0.8.1] – 2026-12-31
+
+- **Sicherheit:** Gekoppelte Geräte konnten über die Dateivorschau auch versteckte Dateien im Home-Verzeichnis lesen, darunter
+  die Einstellungen von Swapline Server mit den Geräteschlüsseln. Das ist jetzt gesperrt. Bitte aktualisieren; war ein Gerät
+  gekoppelt, dem du nicht vertraust, alle Geräte entfernen und neu koppeln.
+
 ## [0.8.0] – 2026-12-24
 
 - Neu: **Opus 5.6 und Sonnet 5.6** in der Modellliste – auch wenn das Claude Code auf dem Server sie noch nicht selbst meldet.

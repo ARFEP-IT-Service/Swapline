@@ -86,6 +86,23 @@ fn projects_root() -> PathBuf {
 fn within(cwd: &str, f: &str) -> bool { resolve(cwd).starts_with(resolve(f)) }
 fn cwd_allowed(cfg: &Config, cwd: &str) -> bool { cwd.is_empty() || resolve(cwd) == resolve(&home()) || cfg.folders.iter().any(|f| within(cwd, f)) }
 
+// Datei an ein Gerät zeigen? `real` ist der echte Pfad (ohne Verknüpfungen). Erlaubt: eingetragene Ordner und das
+// Home-Verzeichnis, dort aber nichts Verstecktes (.ssh, .config, .claude.json …), außer dessen Ordner ist selbst eingetragen.
+// Nie: Daten von Swapline Server (Geräteschlüssel; nur uploads/ schon) und von Claude Code (Anmeldung, Verläufe).
+fn file_shown(real: &Path, folders: &[String]) -> bool {
+    let canon = |p: &Path| std::fs::canonicalize(p).ok();
+    let data = config::data_dir();
+    if canon(&data.join("uploads")).is_some_and(|u| real.starts_with(u)) { return true; }
+    let claude = projects_root().parent().map(Path::to_path_buf).unwrap_or_default();
+    if [data, claude].iter().filter_map(|p| canon(p)).any(|p| real.starts_with(p)) { return false; }
+    let h = canon(Path::new(&home())).filter(|h| h.parent().is_some()); // „/“ zählt nicht als Home
+    let shared: Vec<PathBuf> = folders.iter().filter(|f| !f.is_empty()).filter_map(|f| canon(Path::new(f))).filter(|f| real.starts_with(f)).collect();
+    match h.and_then(|h| real.strip_prefix(&h).ok().map(|r| (h.clone(), r.to_path_buf()))) {
+        Some((h, rest)) => shared.iter().any(|f| *f != h && f.starts_with(&h)) || !rest.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')),
+        None => !shared.is_empty(),
+    }
+}
+
 // ---------- Claude Code ----------
 fn claude_exe(cfg: &Config) -> Option<String> {
     let mut c: Vec<String> = vec![std::env::var("SWAPLINE_SERVER_CLAUDE").unwrap_or_default(), cfg.claude_path.clone(), format!("{}/.local/bin/claude", home())];
@@ -627,16 +644,14 @@ pub async fn dispatch(app: &Arc<App>, dev: &Device, ch: &str, args: &[Value]) ->
         }
         "files:image" | "files:media" => {
             let media = ch == "files:media";
-            let (cwd, roots) = {
+            let (cwd, folders) = {
                 let st = app.st.lock().unwrap();
                 let c = g("cwd").as_str().filter(|c| !c.is_empty() && cwd_allowed(&st.cfg, c)).unwrap_or("").to_string();
-                let mut roots = st.cfg.folders.clone();
-                roots.push(home());
-                (c, roots)
+                (c, st.cfg.folders.clone())
             };
             let p = g("path");
             // Bild bzw. Datei aus der Antwort (Bild, Video, Ton, Markdown, Text, PDF) – nur aus freigegebenen Ordnern
-            Ok(tokio::task::spawn_blocking(move || if media { core::read_media(&p, &cwd, &roots) } else { core::read_image(&p, &cwd, &roots) }).await.unwrap_or(Value::Null))
+            Ok(tokio::task::spawn_blocking(move || { let ok = |r: &Path| file_shown(r, &folders); if media { core::read_media(&p, &cwd, &ok) } else { core::read_image(&p, &cwd, &ok) } }).await.unwrap_or(Value::Null))
         }
         "web:image" => {
             let url = match &a0 { Value::String(s) => s.clone(), _ => g("url").as_str().unwrap_or("").to_string() };

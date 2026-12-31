@@ -17,12 +17,15 @@ if (process.platform === 'win32' || !fs.existsSync(BIN)) {
 }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swapline-server-test-'));
-process.env.SWAPLINE_SERVER_DIR = path.join(tmp, 'config');
+// eigenes Home wie auf einem echten Server: Einstellungen und Claude-Daten liegen darin
+process.env.HOME = path.join(tmp, 'heim');
+process.env.SWAPLINE_SERVER_DIR = path.join(process.env.HOME, '.config', 'swapline-server');
 process.env.SWAPLINE_SERVER_CLAUDE = path.join(__dirname, 'fake-claude.js');
 process.env.SWAPLINE_SERVER_NODE = process.execPath;
 process.env.SWAPLINE_SERVER_PORT = '0';
 process.env.FAKE_CLAUDE_LIMITS = '1'; // nachgebautes Claude Code meldet Limits und Kosten
-process.env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude');
+process.env.CLAUDE_CONFIG_DIR = path.join(process.env.HOME, '.claude');
+fs.mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true });
 const work = path.join(tmp, 'projekt');
 fs.mkdirSync(work, { recursive: true });
 
@@ -159,6 +162,24 @@ async function op(o) { let r; const p = new Promise(x => { r = x; }); const s = 
     const mo = await client.call('files:media', [{ cwd: work, path: path.join(process.env.SWAPLINE_SERVER_DIR, 'config.json') }]);
     check('Server: Dateien aus Antworten (Video, Markdown) für das Handy, falscher Inhalt und fremde Dateien abgelehnt',
       mv.kind === 'video' && mv.media === 'video/mp4' && !!mv.data && mm.kind === 'markdown' && mm.text === '# Notiz\n' && !!mf.error && !mf.kind && !!mo.error, JSON.stringify({ mf, mo }));
+
+    // Angriffstest: Schlüssel und Zugangsdaten im Home-Verzeichnis bleiben verborgen, normale Dateien dort nicht
+    const heim = process.env.HOME, png = fs.readFileSync(path.join(work, 'shot.png'));
+    fs.writeFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, '.credentials.json'), '{"x":1}');
+    fs.writeFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, 'settings.json'), '{"x":1}');
+    fs.writeFileSync(path.join(heim, '.claude.json'), '{"x":1}');
+    fs.writeFileSync(path.join(heim, 'bericht.md'), '# Bericht\n');
+    fs.mkdirSync(path.join(heim, '.geheim')); fs.writeFileSync(path.join(heim, '.geheim', 'bild.png'), png);
+    fs.symlinkSync(path.join(process.env.SWAPLINE_SERVER_DIR, 'config.json'), path.join(work, 'harmlos.json'));
+    fs.symlinkSync(path.join(process.env.SWAPLINE_SERVER_DIR, 'config.json'), path.join(heim, 'auch.json'));
+    const secret = [path.join(process.env.SWAPLINE_SERVER_DIR, 'config.json'), '.config/swapline-server/config.json', path.join(heim, 'x', '..', '.claude.json'), '.claude.json', '.claude/.credentials.json', '.claude/settings.json', '.geheim/bild.png', 'auch.json', path.join(work, 'harmlos.json')];
+    const leaks = async () => { const out = []; for (const p of secret) for (const ch of ['files:media', 'files:image']) { const r = await client.call(ch, [{ cwd: heim, path: p }]); if (!r?.error || r.text || r.data) out.push(ch + ' ' + path.basename(p)); } return out; };
+    const leak1 = await leaks();
+    check('Server: Schlüssel und Zugangsdaten im Home-Verzeichnis nicht lesbar', !leak1.length, leak1.join(', '));
+    check('Server: normale Datei im Home-Verzeichnis weiter lesbar', (await client.call('files:media', [{ cwd: heim, path: 'bericht.md' }])).text === '# Bericht\n');
+    await op({ op: 'folder-add', path: heim });
+    const leak2 = await leaks();
+    check('Server: auch nicht, wenn das ganze Home-Verzeichnis freigegeben ist', !leak2.length, leak2.join(', '));
 
     // Offene Chats für alle eigenen Geräte: zweites Gerät sieht den Chat live, tritt bei, antwortet, schreibt, tritt aus
     let pair2;
