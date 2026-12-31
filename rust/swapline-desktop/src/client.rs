@@ -336,6 +336,8 @@ pub async fn remote_call(host_id: &Value, ch: &Value, args: &Value) -> Result<Va
                 emit("claude:event", json!({ "tabId": id, "msg": { "type": "app_error", "message": format!("{}{e}", tr("Haupt-PC: ", "Host PC: ")) } }));
                 return Ok(json!(false));
             } }
+            // Verlauf seitenweise: den Grund nennen, sonst sieht der Chat nur leer aus
+            if ch == "history:loadSession" && args.first().is_some_and(|a| a["turns"].is_u64()) { return Ok(json!({ "error": e })); }
             Ok(fallback(ch))
         }
     }

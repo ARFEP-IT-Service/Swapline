@@ -48,6 +48,8 @@ enum class ActKind { NONE, THINKING, WRITING, TOOL, WAITING, BACKGROUND }
 data class Activity(val kind: ActKind, val tool: String = "", val detail: String = "")
 
 // Feste Hinweise, deren Text die Oberfläche übersetzt
+// Laden des Verlaufs vom Haupt-PC: läuft, fehlgeschlagen oder dort nicht (mehr) vorhanden
+enum class HistState { NONE, LOADING, FAILED, EMPTY }
 enum class SysCode { TEXT, COMPACTED, HISTORY_ABOVE, EXITED }
 
 // Was beim Eintreffen einer Nachricht gemeldet werden soll (Benachrichtigung, wenn der Chat nicht sichtbar ist)
@@ -119,6 +121,9 @@ class Chat(
     // Verlauf in Seiten: ab dieser Stelle der Sitzungsdatei gibt es ältere Nachrichten (null = alles geladen)
     var olderFrom by mutableStateOf<Int?>(null)
     var loadingOlder by mutableStateOf(false)
+    var histState by mutableStateOf(HistState.NONE)
+        private set
+    private var reloading = false
     // so viele eigene Nachrichten sind geladen (für das Neuladen nach einer Unterbrechung)
     var loadedTurns = HISTORY_TURNS
     // Hintergrund-Aufgaben dieses Chats (Leiste über dem Eingabefeld)
@@ -222,6 +227,38 @@ class Chat(
     // Elemente werden nur angehängt oder an ihrer Stelle ersetzt – die Position bleibt der Schlüssel für die Anzeige
     private fun replace(old: Item, new: Item) { val i = items.indexOfLast { it === old }; if (i >= 0) items[i] = new }
 
+    // Verlauf laden beginnen (false: nichts zu tun oder läuft schon)
+    fun startLoad(): Boolean {
+        if (sessionId == null || (loaded && !stale)) return false
+        reloading = stale
+        loaded = true
+        stale = false // bricht die Verbindung währenddessen ab, wird es wieder gesetzt
+        histState = HistState.LOADING
+        return true
+    }
+
+    // Ergebnis eintragen; null = fehlgeschlagen: das nächste Öffnen oder Verbinden lädt neu
+    fun finishLoad(msgs: JsonArray?, pending: JsonArray?) {
+        if (msgs == null) { loaded = false; stale = true; histState = HistState.FAILED; return }
+        val dropped = stale
+        if (reloading) resync(msgs, pending)  // Lücken möglich: Anzeige komplett ersetzen
+        else {
+            loadHistory(msgs)                 // erstes Laden: live Angekommenes bleibt dahinter erhalten
+            addPending(pending)
+        }
+        stale = dropped
+        histState = if (items.isEmpty() && !running) HistState.EMPTY else HistState.NONE
+    }
+
+    // Sitzung vom Haupt-PC übernehmen; true = erst jetzt bekannt und noch nichts angezeigt: Verlauf laden
+    fun useSession(id: String?): Boolean {
+        if (id == null || id == sessionId) return false
+        val begun = sessionId == null && items.isEmpty()
+        sessionId = id
+        if (begun) loaded = false
+        return begun
+    }
+
     fun loadHistory(msgs: JsonArray) {
         val live = items.toList()
         items.clear()
@@ -245,12 +282,15 @@ class Chat(
         stream = null
         items.clear()
         for (m in msgs) (m as? JsonObject)?.let { ingest(it, fromHistory = true) }
+        addPending(pending)
+        loaded = true
+        stale = false
+    }
+    private fun addPending(pending: JsonArray?) {
         for (p in pending.orEmpty()) {
             val o = p as? JsonObject ?: continue
             if (items.none { requestIdOf(it) == o.str("request_id") }) ingest(o)
         }
-        loaded = true
-        stale = false
     }
 
     // Eigene Nachricht sofort anzeigen (der Haupt-PC schickt sie dem Absender nicht zurück)

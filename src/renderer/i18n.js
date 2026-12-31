@@ -899,6 +899,8 @@ const EN = {
   'Claude arbeitet noch in {n} Chats (Antwort oder Hintergrund-Aufgabe).': 'Claude is still working in {n} chats (reply or background task).',
   'Beim Schließen wird die laufende Antwort abgebrochen. Bisherige Änderungen und der Verlauf bleiben erhalten – danach kannst du den Chat mit „mach weiter“ fortsetzen.': 'Closing cancels the current reply. Changes so far and the history are kept – afterwards you can continue the chat with “continue”.',
   'Verlauf konnte nicht geladen werden': 'Could not load the history',
+  'Öffne den Chat erneut, um es noch einmal zu versuchen.': 'Open the chat again to retry.',
+  'Auf dem anderen Gerät gibt es zu diesem Chat keinen Verlauf mehr. Claude Code löscht Verläufe, die lange nicht benutzt wurden.': 'The other device no longer has the history of this chat. Claude Code deletes histories that have not been used for a long time.',
   'Der alte Verlauf dieses Chats ist nicht mehr auf diesem PC. Claude Code löscht Verläufe, die lange nicht benutzt wurden. Mit deiner nächsten Nachricht beginnt hier eine neue Unterhaltung, Claude kennt das Frühere dann nicht mehr.': 'The old history of this chat is no longer on this PC. Claude Code deletes histories that have not been used for a long time. Your next message starts a new conversation here, and Claude will not know what came before.',
   'Verlauf aus der Sicherung zurückgeholt': 'History restored from the backup',
   'Chats sichern': 'Back up chats',

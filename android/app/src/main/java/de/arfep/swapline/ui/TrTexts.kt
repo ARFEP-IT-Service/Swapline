@@ -3,6 +3,11 @@
 package de.arfep.swapline.ui
 
 internal val TR_TEXTS: Map<String, String> = hashMapOf(
+    "Nicht verbunden – der Verlauf kommt, sobald der Haupt-PC erreichbar ist." to "Bağlı değil – ana bilgisayara ulaşılınca geçmiş görünür.",
+    "Verlauf wird geladen …" to "Geçmiş yükleniyor …",
+    "Verlauf konnte nicht geladen werden." to "Geçmiş yüklenemedi.",
+    "Am Haupt-PC gibt es zu diesem Chat keinen Verlauf mehr. Claude Code löscht Verläufe, die lange nicht benutzt wurden." to "Ana bilgisayarda bu sohbetin geçmişi artık yok. Claude Code uzun süre kullanılmayan geçmişleri siler.",
+    "Erneut laden" to "Tekrar dene",
     "Verbindung im Hintergrund" to "Arka plan bağlantısı",
     "Hält die Verbindung zum Haupt-PC, damit Antworten auch bei geschlossener App ankommen." to "Uygulama kapalıyken de yanıtların gelmesi için ana bilgisayarla bağlantıyı açık tutar.",
     "Verbunden mit " to "Bağlı: ",

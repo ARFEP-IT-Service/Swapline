@@ -1779,6 +1779,8 @@ handle('remote:call', async (_e, hostId, ch, args) => {
       win?.webContents.send('claude:event', { tabId: args[0].tab.id, msg: { type: 'app_error', message: tr('Haupt-PC: ', 'Host PC: ') + err.message } });
       return false;
     }
+    // Verlauf seitenweise: den Grund nennen, sonst sieht der Chat nur leer aus
+    if (ch === 'history:loadSession' && Number.isInteger(args[0]?.turns)) return { error: err.message };
     return ch in REMOTE_FALLBACK ? REMOTE_FALLBACK[ch] : false;
   }
 });

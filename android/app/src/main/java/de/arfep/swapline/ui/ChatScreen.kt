@@ -96,6 +96,7 @@ import de.arfep.swapline.model.AppModel
 import de.arfep.swapline.model.Chat
 import de.arfep.swapline.model.ClaudeText
 import de.arfep.swapline.model.CmdOpt
+import de.arfep.swapline.model.HistState
 import de.arfep.swapline.model.Item
 import de.arfep.swapline.model.Risk
 import de.arfep.swapline.model.RiskLevel
@@ -239,6 +240,8 @@ fun ChatScreen(model: AppModel, chat: Chat, onBack: () -> Unit, onSettings: () -
                     }
                 }
                 }
+                // Verlauf noch nicht da: sagen, warum – statt eines leeren Fensters
+                if (chat.sessionId != null && (chat.items.isEmpty() || chat.histState == HistState.FAILED)) HistoryNote(chat, h?.connected == true, Modifier.align(Alignment.Center)) { model.open(chat) }
                 val atBottom = list.firstVisibleItemIndex == 0
                 if (!atBottom) SmallFloatingActionButton(onClick = { scope.launch { list.animateScrollToItem(0) } }, Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
                     Icon(Icons.Default.KeyboardArrowDown, tr("Ganz nach unten", "Scroll to bottom"))
@@ -654,5 +657,20 @@ private fun PlanCard(model: AppModel, chat: Chat, p: Item.Plan) {
             }, enabled = feedback.isNotBlank()) { Text(tr("Überarbeiten lassen", "Request revision")) }
             OutlinedButton(onClick = { model.deny(chat, p, ClaudeText.PLAN_REJECTED, Answer(AnswerKind.PLAN_REJECTED)) }) { Text(tr("Ablehnen", "Reject"), color = Danger) }
         }
+    }
+}
+
+@Composable
+private fun HistoryNote(chat: Chat, connected: Boolean, modifier: Modifier, onRetry: () -> Unit) {
+    val text = when {
+        !connected -> tr("Nicht verbunden – der Verlauf kommt, sobald der Haupt-PC erreichbar ist.", "Not connected – the history appears as soon as the host PC is reachable.")
+        chat.histState == HistState.LOADING -> tr("Verlauf wird geladen …", "Loading history …")
+        chat.histState == HistState.FAILED -> tr("Verlauf konnte nicht geladen werden.", "Could not load the history.")
+        chat.histState == HistState.EMPTY -> tr("Am Haupt-PC gibt es zu diesem Chat keinen Verlauf mehr. Claude Code löscht Verläufe, die lange nicht benutzt wurden.", "The host PC no longer has the history of this chat. Claude Code deletes histories that have not been used for a long time.")
+        else -> return
+    }
+    Column(modifier.padding(32.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (connected && chat.histState == HistState.FAILED) TextButton(onClick = onRetry) { Text(tr("Erneut laden", "Try again")) }
     }
 }

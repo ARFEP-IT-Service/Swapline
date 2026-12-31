@@ -271,6 +271,7 @@ class AppModel(context: Context, private val notifier: Notifier) {
             if (t.title.isNotBlank()) c.title = t.title
             if (!c.attached) c.running = t.running
             c.updated = maxOf(c.updated, t.updated)
+            if (c.useSession(t.sessionId) && c.id == visibleChatId) open(c)
         }
     }
 
@@ -369,28 +370,18 @@ class AppModel(context: Context, private val notifier: Notifier) {
         val h = host(c.hostId) ?: return@launch
         if (!h.connected) return@launch
         if (c.mirror && !c.attached) attach(h, c)
-        if (c.sessionId != null && (!c.loaded || c.stale)) {
-            val wasStale = c.stale
-            c.loaded = true
+        if (c.startLoad()) {
             // nur die letzten Nachrichten (große Chats brauchten über Mobilfunk sonst Minuten); ältere per loadOlder()
             val r = runCatching { h.call("history:loadSession", buildJsonObject {
                 put("profileId", c.profileId); put("sessionId", c.sessionId); put("cwd", c.cwd); put("turns", c.loadedTurns)
             }) }.getOrNull()
             val msgs = (r as? JsonArray) ?: ((r as? JsonObject)?.get("msgs") as? JsonArray) // ältere Haupt-PCs: ganze Liste
-            c.olderFrom = ((r as? JsonObject)?.get("start") as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 }
+            if (msgs != null) c.olderFrom = ((r as? JsonObject)?.get("start") as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 }
             // offene Rückfragen (ältere Haupt-PCs ohne diese Abfrage: einfach ohne)
-            val pend = runCatching { h.call("session:pending", buildJsonObject { put("tabId", c.id) }) }.getOrNull() as? JsonObject
+            val pend = if (msgs == null) null else runCatching { h.call("session:pending", buildJsonObject { put("tabId", c.id) }) }.getOrNull() as? JsonObject
             pend?.get("running")?.let { r -> (r as? JsonPrimitive)?.booleanOrNull?.let { c.running = it } }
-            val requests = pend?.get("requests") as? JsonArray
-            if (msgs != null) {
-                if (wasStale) c.resync(msgs, requests)  // Lücken möglich: Anzeige komplett ersetzen
-                else {
-                    c.loadHistory(msgs)                 // erstes Laden: live Angekommenes bleibt dahinter erhalten
-                    for (p in requests.orEmpty()) (p as? JsonObject)?.let { o -> if (c.items.none { requestIdOf(it) == o.str("request_id") }) c.ingest(o) }
-                }
-            }
-            c.stale = false
-        } else c.stale = false
+            c.finishLoad(msgs, pend?.get("requests") as? JsonArray)
+        }
     }
 
     private fun tabJson(c: Chat) = buildJsonObject {

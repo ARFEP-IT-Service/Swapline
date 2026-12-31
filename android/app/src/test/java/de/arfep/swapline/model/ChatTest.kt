@@ -17,6 +17,45 @@ class ChatTest {
     private fun j(s: String): JsonObject = json.parseToJsonElement(s).jsonObject
     private fun chat() = Chat("abcdef123456", "h1", null, "p1", "C:\\work", null)
 
+    // Verlauf laden: schlägt es fehl, versucht es das nächste Öffnen wieder – der Chat bleibt nie still leer
+    private fun saved() = Chat("abcdef123456", "h1", null, "p1", "C:\\work", "11111111-2222-3333-4444-555555555555")
+    private val page = JsonArray(listOf(j("""{"type":"user","uuid":"u1","message":{"content":"Frage"}}"""), j("""{"type":"assistant","uuid":"a1","message":{"content":[{"type":"text","text":"Antwort"}]}}""")))
+    @Test fun failedHistoryLoadIsRetried() {
+        val c = saved()
+        assertTrue(c.startLoad())
+        assertEquals(HistState.LOADING, c.histState)
+        assertFalse(c.startLoad()) // läuft schon
+        c.stale = true             // Verbindung bricht dabei ab
+        c.finishLoad(null, null)
+        assertEquals(HistState.FAILED, c.histState)
+        assertTrue(c.startLoad())
+        c.finishLoad(page, null)
+        assertEquals(HistState.NONE, c.histState)
+        assertTrue(c.items.any { it is Item.Me })
+        assertFalse(c.startLoad())
+    }
+    @Test fun failedReloadKeepsOldMessagesAndIsRetried() {
+        val c = saved()
+        c.startLoad(); c.finishLoad(page, null)
+        c.stale = true
+        assertTrue(c.startLoad()); c.finishLoad(null, null)
+        assertTrue(c.items.any { it is Item.Me })
+        assertTrue(c.startLoad()); c.finishLoad(page, null)
+        assertEquals(1, c.items.count { it is Item.Me })
+    }
+    @Test fun emptyHistoryIsReported() {
+        val c = saved()
+        c.startLoad(); c.finishLoad(JsonArray(emptyList()), null)
+        assertEquals(HistState.EMPTY, c.histState)
+    }
+    @Test fun sessionKnownLaterLoadsHistory() {
+        val c = Chat("abcdef123456", "h1", "tab1", "p1", "C:\\work", null)
+        assertFalse(c.startLoad())
+        assertTrue(c.useSession("11111111-2222-3333-4444-555555555555"))
+        assertTrue(c.startLoad())
+        assertFalse(c.useSession("11111111-2222-3333-4444-555555555555"))
+    }
+
     @Test fun streamingThenFinalText() {
         val c = chat()
         c.ingest(j("""{"type":"system","subtype":"init","session_id":"11111111-2222-3333-4444-555555555555","model":"claude-opus"}"""))

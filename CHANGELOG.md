@@ -7,6 +7,11 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.35.1] – 2026-12-31
+
+- Behoben: Chats eines anderen PCs blieben beim Öffnen über den Fernzugriff leer, wenn sie dort gerade erst begonnen hatten.
+- Lässt sich der Verlauf über den Fernzugriff nicht laden oder ist er dort gelöscht, steht der Grund jetzt im Chat.
+
 ## [0.35.0] – 2026-12-31
 
 - Neu: **Chats sichern** (Einstellungen → „Chats sichern“, Standard aus): kopiert die Verläufe aller Konten kurz nach dem Start und

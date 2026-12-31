@@ -243,6 +243,46 @@
   open.running = false; tabs.splice(tabs.indexOf(open), 1); renderList();
   await until(() => !tabs.some(x => x.mirror && x.hostTab === open.id), 5000);
 
+  // Verlauf über den Fernzugriff: nie still leer
+  const fresh0 = makeTab({ title: 'Neu am Haupt-PC', profileId: 'test', cwd: WORK });
+  tabs.push(fresh0); renderList();
+  const mirrorOf = id => tabs.find(x => x.mirror && x.hostTab === id);
+  await until(() => mirrorOf(fresh0.id), 5000);
+  check('Neuer Chat des Haupt-PCs erscheint schon ohne Sitzung', !!mirrorOf(fresh0.id) && !mirrorOf(fresh0.id).sessionId);
+  fresh0.sessionId = U1; renderList();
+  await until(() => mirrorOf(fresh0.id)?.sessionId === U1, 5000);
+  await openTab(mirrorOf(fresh0.id).id);
+  check('Chat, der ohne Sitzung begann, zeigt beim Öffnen seinen Verlauf', mirrorOf(fresh0.id).items.some(i => i.kind === 'me'), JSON.stringify(mirrorOf(fresh0.id).items.map(i => i.kind)));
+  const fresh1 = makeTab({ title: 'Gerade offen', profileId: 'test', cwd: WORK });
+  tabs.push(fresh1); renderList();
+  await until(() => mirrorOf(fresh1.id), 5000);
+  await openTab(mirrorOf(fresh1.id).id);
+  fresh1.sessionId = U1; renderList();
+  await until(() => mirrorOf(fresh1.id).items.some(i => i.kind === 'me'), 5000);
+  check('Schon geöffneter Chat lädt den Verlauf, sobald die Sitzung bekannt ist', mirrorOf(fresh1.id).items.some(i => i.kind === 'me'));
+  const known = makeTab({ title: 'Mit Sitzung', profileId: 'test', cwd: WORK, sessionId: U1 });
+  tabs.push(known); renderList();
+  await until(() => mirrorOf(known.id), 5000);
+  await openTab(mirrorOf(known.id).id);
+  check('Offener Chat mit Sitzung zeigt beim Öffnen seinen Verlauf', mirrorOf(known.id).items.some(i => i.kind === 'me'));
+  for (const x of [fresh0, fresh1, known]) tabs.splice(tabs.indexOf(x), 1);
+  renderList();
+  await until(() => !mirrorOf(fresh0.id) && !mirrorOf(fresh1.id), 5000);
+  await api.remote.deviceSet({ id: devId, scope: { profiles: null, projects: [], chats: [U2] } });
+  const denied = makeTab({ title: 'Nicht freigegeben', loaded: false, host: hostId, profileId: 'test', cwd: WORK, sessionId: U1 });
+  tabs.push(denied);
+  await openTab(denied.id);
+  check('Verlauf nicht ladbar: Grund steht im Chat statt eines leeren Fensters', !denied.loaded && /Verlauf konnte nicht geladen werden.*freigegeben/.test($('#messages').textContent), $('#messages').textContent.slice(0, 200));
+  await api.remote.deviceSet({ id: devId, scope: { profiles: null, projects: null, chats: [] } });
+  await openTab(denied.id);
+  check('Erneutes Öffnen lädt den Verlauf dann doch', denied.items.some(i => i.kind === 'me') && !/nicht geladen/.test($('#messages').textContent));
+  const goneChat = makeTab({ title: 'Verlauf weg', loaded: false, host: hostId, profileId: 'test', cwd: WORK, sessionId: '99999999-9999-4999-8999-999999999999' });
+  tabs.push(goneChat);
+  await openTab(goneChat.id);
+  check('Verlauf am Haupt-PC gelöscht: Hinweis statt eines leeren Fensters', /keinen Verlauf mehr/.test($('#messages').textContent), $('#messages').textContent.slice(0, 200));
+  for (const x of [denied, goneChat]) tabs.splice(tabs.indexOf(x), 1);
+  activeTabId = null; renderChat(); renderList();
+
   // Server per SSH: Eingaben werden geprüft, bevor etwas in einen Befehl auf dem Server gelangt
   check('SSH: ungültiger Benutzer abgelehnt', !!(await api.remote.ssh.add({ user: 'root; rm -rf /', host: '1.2.3.4', port: 22, folders: [] })).error);
   check('SSH: Adresse mit Option abgelehnt', !!(await api.remote.ssh.add({ user: 'ich', host: '-oProxyCommand=calc', port: 22, folders: [] })).error);

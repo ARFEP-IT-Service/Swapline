@@ -361,11 +361,13 @@ function syncMirrors(host, list) {
     const t = tabs.find(y => y.mirror && y.host === host && y.hostTab === x.id);
     if (!t) {
       tabs.push(makeTab({ host, hostTab: x.id, mirror: true, projectId: mirrorProjects[host + '|' + x.id] || null, hostProjectId: hostPid(x), title: mirrorTitle(host, x), profileId: x.profileId, cwd: x.cwd, sessionId: x.sessionId,
-        model: x.model, effort: x.effort, permissionMode: x.permissionMode, updated: x.updated, preview: x.preview, running: x.running, loaded: !x.sessionId }));
+        model: x.model, effort: x.effort, permissionMode: x.permissionMode, updated: x.updated, preview: x.preview, running: x.running, loaded: false }));
     } else {
-      Object.assign(t, { title: mirrorTitle(host, x) || t.title, preview: x.preview || t.preview, updated: Math.max(t.updated || 0, x.updated || 0), sessionId: t.sessionId || x.sessionId,
+      const begun = !t.sessionId && x.sessionId; // Sitzung erst jetzt bekannt: leer geöffneten Chat nachladen
+      Object.assign(t, { title: mirrorTitle(host, x) || t.title, preview: x.preview || t.preview, updated: Math.max(t.updated || 0, x.updated || 0), sessionId: x.sessionId || t.sessionId,
         hostProjectId: hostPid(x), model: x.model, effort: x.effort, permissionMode: x.permissionMode });
       if (!t.attached) t.running = x.running;
+      if (begun && t.loaded && !t.items.length) { t.loaded = false; if (t.id === activeTabId) openTab(t.id, false); }
     }
   }
   renderList(); renderRail();
@@ -1293,14 +1295,22 @@ const loadHistory = t => (t.histBusy ||= readHistory(t).finally(() => { t.histBu
 async function readHistory(t) {
   await attachMirror(t);
   if (!t.loading) return;
+  t.histNote = null;
+  if (!t.sessionId) { t.loading = false; rerenderTab(t); return; } // neuer Chat ohne Sitzung: noch kein Verlauf
   const sid = t.sessionId, load = () => tapi(t).history.loadSession(pageArgs(t)).catch(() => null);
   let res = await load();
   if (res?.missing && await fromBackup(t)) res = await load();
   t.loading = false;
-  if (!res) { t.loaded = false; toast(_('Verlauf konnte nicht geladen werden')); rerenderTab(t); return; } // erneutes Öffnen versucht es wieder
+  if (!res || res.error) { // erneutes Öffnen versucht es wieder
+    t.loaded = false;
+    t.histNote = _('Verlauf konnte nicht geladen werden') + (res?.error ? ': ' + res.error : '') + '. ' + _('Öffne den Chat erneut, um es noch einmal zu versuchen.');
+    if (t.items.length) toast(t.histNote);
+    rerenderTab(t); return;
+  }
   const r = Array.isArray(res) ? { msgs: res, start: 0 } : { ...res, msgs: Array.isArray(res.msgs) ? res.msgs : [] };
   const live = ingestPage(t, r);
   if (r.missing && !t.running && t.sessionId === sid) lostHistory(t);
+  else if (t.host && !r.msgs.length && !live.length && !t.running) t.histNote = _('Auf dem anderen Gerät gibt es zu diesem Chat keinen Verlauf mehr. Claude Code löscht Verläufe, die lange nicht benutzt wurden.');
   t.olderSid = sid;
   if (r.msgs.length) t.items.push({ kind: 'sys', text: _('Bisheriger Verlauf – ab hier geht es weiter') });
   t.items.push(...live);
@@ -1425,6 +1435,7 @@ function renderMessages(keepFromBottom) {
   const wrap = el('div', { class: 'msg-wrap' });
   if (t.olderFrom != null) wrap.append(el('div', { class: 'older' }, el('button', { class: 'ghost', disabled: !!t.loadingOlder, onclick: () => loadOlder(t) },
     t.loadingOlder ? _('Lade …') : '↑ ' + _('Ältere Nachrichten laden'))));
+  if (t.histNote && !t.items.length) wrap.append(el('div', { class: 'hist-load', role: 'status' }, t.histNote));
   if (t.loading) wrap.append(el('div', { class: 'hist-load', role: 'status' }, el('span', { class: 'spinner' }), _('Verlauf wird geladen …')));
   const mode = toolView();
   for (const it of t.items) {

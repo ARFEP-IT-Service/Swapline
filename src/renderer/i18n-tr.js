@@ -903,6 +903,8 @@ const TR = {
   'Löschen': 'Sil',
   'Claude arbeitet noch in {n} Chats (Antwort oder Hintergrund-Aufgabe).': 'Claude hâlâ {n} sohbette çalışıyor (yanıt veya arka plan görevi).',
   'Verlauf konnte nicht geladen werden': 'Geçmiş yüklenemedi',
+  'Öffne den Chat erneut, um es noch einmal zu versuchen.': 'Yeniden denemek için sohbeti tekrar aç.',
+  'Auf dem anderen Gerät gibt es zu diesem Chat keinen Verlauf mehr. Claude Code löscht Verläufe, die lange nicht benutzt wurden.': 'Diğer cihazda bu sohbetin geçmişi artık yok. Claude Code uzun süre kullanılmayan geçmişleri siler.',
   'Der alte Verlauf dieses Chats ist nicht mehr auf diesem PC. Claude Code löscht Verläufe, die lange nicht benutzt wurden. Mit deiner nächsten Nachricht beginnt hier eine neue Unterhaltung, Claude kennt das Frühere dann nicht mehr.': 'Bu sohbetin eski geçmişi artık bu bilgisayarda değil. Claude Code uzun süre kullanılmayan geçmişleri siler. Bir sonraki mesajınla burada yeni bir konuşma başlar, Claude öncekileri artık bilmez.',
   'Verlauf aus der Sicherung zurückgeholt': 'Geçmiş yedekten geri alındı',
   'Chats sichern': 'Sohbetleri yedekle',

@@ -3,6 +3,11 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von der Version der PC-App.
 Tags: `android-v<Version>`.
 
+## [0.18.1] – 2026-12-31
+
+- Behoben: Brach die Verbindung beim Laden des Verlaufs ab, blieb der Chat leer und lud nicht noch einmal.
+- Neu: Im leeren Chat steht jetzt, was los ist (lädt, nicht verbunden, fehlgeschlagen, am Haupt-PC gelöscht), mit „Erneut laden“.
+
 ## [0.18.0] – 2026-12-24
 
 - Neu: **Bilder zoomen** – groß geöffnete Bilder mit zwei Fingern vergrößern und verschieben, Doppeltippen zum Heranholen,
