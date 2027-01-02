@@ -280,7 +280,7 @@ pub fn clean_host_store(r: &Value) -> Value {
     let rr = &r["reach"]["relay"];
     let relay_ok = rr.is_object() && valid_address(rr["address"].as_str().unwrap_or("")) && rr["port"].is_u64() && hex_n(&jstr(rr, "hostId"), 16) && hex_n(&jstr(rr, "dialKey"), 64);
     json!({
-        "profiles": arr("profiles").iter().map(|p| json!({ "id": s(&p["id"], 80), "name": clean_name(&p["name"], "?"), "color": clean_color(&p["color"], "#1581FF"), "isDefault": p["isDefault"] == json!(true) })).collect::<Vec<_>>(),
+        "profiles": arr("profiles").iter().map(|p| json!({ "id": s(&p["id"], 80), "name": clean_name(&p["name"], "?"), "color": clean_color(&p["color"], "#1581FF"), "isDefault": p["isDefault"] == json!(true), "provider": if crate::ollama::is(p) { json!("ollama") } else { Value::Null } })).collect::<Vec<_>>(),
         "activeProfileId": s(&r["activeProfileId"], 80),
         "projects": arr("projects").iter().map(|p| { let mut o = json!({ "id": s(&p["id"], 80), "name": clean_name(&p["name"], "?"), "color": clean_color(&p["color"], "#1581FF"), "cwd": s(&p["cwd"], 500) });
             if let Some(i) = clean_icon(&p["icon"]) { o["icon"] = json!(i); } if p["groupId"].is_string() { o["groupId"] = json!(s(&p["groupId"], 80)); } o }).collect::<Vec<_>>(),

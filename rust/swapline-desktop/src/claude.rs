@@ -66,6 +66,7 @@ pub fn env_for(profile: Option<&Value>, chat: bool) -> HashMap<String, String> {
         Some(p) => { env.insert("CLAUDE_CONFIG_DIR".into(), p["configDir"].as_str().unwrap_or("").into()); }
         None => { env.remove("CLAUDE_CONFIG_DIR"); }
     }
+    if profile.is_some_and(crate::ollama::is) { crate::ollama::apply_env(&mut env, None); }
     env
 }
 pub fn command(exe: &str, args: &[String], profile: Option<&Value>, chat: bool) -> Command {
@@ -87,6 +88,7 @@ pub async fn run(profile: &Value, args: &[&str], timeout: Duration) -> (i32, Str
 }
 
 pub async fn auth_status(profile: &Value) -> Value {
+    if crate::ollama::is(profile) { return crate::ollama::status().await; }
     if exe().is_none() { return json!({ "loggedIn": false, "claudeMissing": true, "error": missing() }); }
     let (_, out, err) = run(profile, &["auth", "status", "--json"], Duration::from_secs(15)).await;
     serde_json::from_str(&out).unwrap_or_else(|_| if out.is_empty() && !err.is_empty() && err.contains(' ') { json!({ "loggedIn": false }) } else { json!({ "loggedIn": false }) })
@@ -160,6 +162,7 @@ pub async fn refresh_limits() {
     use std::sync::atomic::Ordering::SeqCst;
     if BUSY.swap(true, SeqCst) { return; }
     for p in crate::store::get()["profiles"].as_array().cloned().unwrap_or_default() {
+        if crate::ollama::is(&p) { continue; }
         if let (Some(l), Some(id)) = (probe_limits(&p).await, p["id"].as_str()) { crate::sessions::record_limits(id, l); }
     }
     BUSY.store(false, SeqCst);
@@ -183,8 +186,17 @@ pub async fn models(id: &Value, refresh: bool) -> Value {
     // Claude Code wurde ausgetauscht (auch durch sein eigenes Update im Hintergrund): gemerkte Listen verwerfen
     let stamp = exe().and_then(|e| std::fs::metadata(e).ok()).and_then(|m| m.modified().ok());
     { let mut st = app().st.lock().unwrap(); if st.model_exe != stamp { st.model_exe = stamp; st.model_cache.clear(); } }
-    if !refresh { if let Some(v) = app().st.lock().unwrap().model_cache.get(&key) { return v.clone(); } }
-    let r = probe_models(&p).await;
+    let cached = if refresh { None } else { app().st.lock().unwrap().model_cache.get(&key).cloned() };
+    let local_model = crate::ollama::is(&p);
+    if let Some(v) = &cached { if !local_model { return v.clone(); } }
+    let mut r = match cached { Some(v) => v, None => probe_models(&p).await };
+    if local_model { // Befehle von Claude Code (gemerkt), Modelle immer frisch von Ollama: dort kommen jederzeit welche dazu
+        if !r.is_object() { r = json!({}); }
+        if r["commands"].as_array().is_some_and(|a| !a.is_empty()) { app().st.lock().unwrap().model_cache.insert(key, r.clone()); }
+        r["models"] = json!(crate::ollama::models().await);
+        if let Some(o) = r.as_object_mut() { o.remove("settingsModel"); o.remove("effortLevel"); }
+        return r;
+    }
     // leeres Ergebnis (z. B. Zeitüberschreitung) nicht merken – beim nächsten Mal neu abfragen
     if r["models"].as_array().map(|a| !a.is_empty()).unwrap_or(false) { app().st.lock().unwrap().model_cache.insert(key, r.clone()); }
     r
@@ -263,8 +275,10 @@ pub fn kill_pid(pid: u32) {
     use std::os::windows::process::CommandExt;
     let _ = std::process::Command::new(system32("taskkill.exe")).args(["/T", "/F", "/PID", &pid.to_string()]).creation_flags(CREATE_NO_WINDOW).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
+// Konto bei Claude (nicht Ollama): nur dafür gibt es Anmeldung und Token
+fn claude_profile(id: &Value) -> Option<Value> { crate::store::profile(id).filter(|p| !crate::ollama::is(p)) }
 pub fn login(id: &Value) -> bool {
-    let Some(p) = crate::store::profile(id) else { return false };
+    let Some(p) = claude_profile(id) else { return false };
     let id = id.as_str().unwrap_or("").to_string();
     cancel_login(&id);
     let Some(exe) = exe() else { login_event(&id, json!({ "state": "error", "error": missing() })); return false };
@@ -292,13 +306,13 @@ pub fn login(id: &Value) -> bool {
     true
 }
 pub fn login_console(id: &Value) -> bool {
-    let (Some(p), Some(exe)) = (crate::store::profile(id), exe()) else { return false };
+    let (Some(p), Some(exe)) = (claude_profile(id), exe()) else { return false };
     cancel_login(id.as_str().unwrap_or(""));
     if crate::test_mode() { return true; }
     open_console(&exe, &["auth", "login"], env_for(Some(&p), false), "")
 }
 pub async fn logout(id: &Value) -> bool {
-    let Some(p) = crate::store::profile(id) else { return false };
+    let Some(p) = claude_profile(id) else { return false };
     if exe().is_none() { return false; }
     run(&p, &["auth", "logout"], Duration::from_secs(60)).await;
     true
@@ -307,7 +321,9 @@ pub fn open_terminal(a: &Value) -> bool {
     let (Some(p), Some(exe)) = (crate::store::profile(&a["id"]), exe()) else { return false };
     if crate::test_mode() { return true; }
     let cwd = a["cwd"].as_str().filter(|c| crate::folders::is_allowed_cwd(c)).map(String::from).unwrap_or_else(home);
-    open_console(&exe, &[], env_for(Some(&p), false), &cwd)
+    let mut env = env_for(Some(&p), false);
+    if crate::ollama::is(&p) { crate::ollama::apply_env(&mut env, crate::ollama::pick("").ok().as_deref()); }
+    open_console(&exe, &[], env, &cwd)
 }
 
 // ---------- Token in der Windows-Benutzervariable des Kontos (Wert über die Umgebung an PowerShell, nie per Befehlszeile) ----------
@@ -318,7 +334,7 @@ async fn set_user_var(name: &str, value: &str) -> bool {
     matches!(tokio::time::timeout(Duration::from_secs(30), c.status()).await, Ok(Ok(s)) if s.success())
 }
 pub async fn token_set(local: bool, a: &Value) -> Value {
-    let p = crate::store::profile(&a["id"]);
+    let p = claude_profile(&a["id"]);
     let Some(p) = p.filter(|_| local) else { return json!({ "error": tr("Ungültige Eingabe", "Invalid input") }) };
     let t = a["token"].as_str().unwrap_or("").trim().to_string();
     let re = regex::Regex::new(r"^sk-ant-[A-Za-z0-9_-]{20,500}$").unwrap();
@@ -341,7 +357,7 @@ pub async fn token_clear(local: bool, id: &Value) -> Value {
 }
 // „claude setup-token“ in einem eigenen Fenster (Anthropics Ablauf; Swapline liest die Ausgabe nicht)
 pub fn token_create(local: bool, id: &Value) -> bool {
-    let (Some(p), Some(exe)) = (crate::store::profile(id), exe()) else { return false };
+    let (Some(p), Some(exe)) = (claude_profile(id), exe()) else { return false };
     if !local { return false; }
     if crate::test_mode() { return true; }
     let mut env = env_for(Some(&p), false);

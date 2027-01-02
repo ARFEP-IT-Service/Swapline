@@ -307,18 +307,18 @@ function usageRow(label, w, long) {
     el('span', { class: 'meter' }, el('i', { class: p >= 95 ? 'crit' : p >= 80 ? 'warn' : '', style: `width:${Math.min(100, p || 0)}%` })),
     long ? el('small', {}, over ? resetIn(w.resetsAt) : '') : null);
 }
-const usageRows = (pid, long) => { const w = store.usage?.[pid]?.limits?.unifiedWindows; return [usageRow(_('5 Std'), w?.five_hour, long), usageRow(_('Woche'), w?.seven_day, long)]; };
+const usageRows = (pid, long) => { if (isOllama(profile(pid))) return [el('span', { class: 'u local' }, el('span', {}, _('Lokal, ohne Limits')))]; const w = store.usage?.[pid]?.limits?.unifiedWindows; return [usageRow(_('5 Std'), w?.five_hour, long), usageRow(_('Woche'), w?.seven_day, long)]; };
 function renderUsage() {
   if (!store) return;
   const p = activeProfile(), st = status[p.id];
-  fill($('#btn-account'), el('span', { class: 'who' }, avatar(p, 'xs'), el('b', {}, p.name), st && !st.loggedIn ? el('small', { class: 'off' }, st.claudeMissing ? _('Claude Code nicht gefunden') : _('abgemeldet')) : null, icon('<path d="m7 14 5-5 5 5"/>')), usageRows(p.id));
+  fill($('#btn-account'), el('span', { class: 'who' }, avatar(p, 'xs'), el('b', {}, p.name), st && !st.loggedIn ? el('small', { class: 'off' }, st.claudeMissing || st.ollama ? stateText(st) : _('abgemeldet')) : null, icon('<path d="m7 14 5-5 5 5"/>')), usageRows(p.id));
   $('#btn-account').title = _('Konten und Verbrauch');
   const list = $('#acc-usage'); if (list) fill(list, accountEntries());
 }
 function accountEntries() {
   return store.profiles.map(p => {
     const st = status[p.id], on = p.id === store.activeProfileId, l = store.usage?.[p.id]?.limits;
-    return el('button', { class: 'ac' + (on ? ' sel' : ''), title: [st?.email, l?.seenAt ? _('Stand: {t}', { t: new Date(l.seenAt).toLocaleString(locale()) }) : _('Noch keine Limits bekannt')].filter(Boolean).join('\n'), onclick: () => { closeMenus(); if (!on) switchProfile(p.id); } },
+    return el('button', { class: 'ac' + (on ? ' sel' : ''), title: [st?.email, l?.seenAt ? _('Stand: {t}', { t: new Date(l.seenAt).toLocaleString(locale()) }) : isOllama(p) ? '' : _('Noch keine Limits bekannt')].filter(Boolean).join('\n'), onclick: () => { closeMenus(); if (!on) switchProfile(p.id); } },
       el('span', { class: 'h' }, avatar(p, 'xs'), el('b', {}, p.name), el('small', { class: on ? 'on' : '' }, st && !st.loggedIn ? stateText(st) : on ? _('Aktiv') : _('Wechseln'))), usageRows(p.id, true));
   });
 }
@@ -329,9 +329,10 @@ function openAccountMenu() {
   document.body.append(el('div', { class: 'popmenu', id: 'account-menu', style: `left:${r.left}px; bottom:${window.innerHeight - r.top + 10}px` },
     el('div', { id: 'acc-usage' }, accountEntries()),
     el('div', { class: 'pm-sep' }),
-    el('div', { class: 'pm-note', title: _('Geschätzter API-Gegenwert laut Claude Code. Bei Abos zahlst du das nicht zusätzlich.') }, _('Gegenwert heute / gesamt') + `: $${today.toFixed(2)} / $${(u.costUsd || 0).toFixed(2)}`),
+    isOllama(activeProfile()) ? null : el('div', { class: 'pm-note', title: _('Geschätzter API-Gegenwert laut Claude Code. Bei Abos zahlst du das nicht zusätzlich.') }, _('Gegenwert heute / gesamt') + `: $${today.toFixed(2)} / $${(u.costUsd || 0).toFixed(2)}`),
     el('div', { class: 'ft' }, el('button', { class: 'ghost', onclick: () => { closeMenus(); openAddProfile(); } }, _('+ Konto hinzufügen')), el('button', { class: 'ghost', onclick: () => { closeMenus(); openAccounts(); } }, _('Konten verwalten')))));
   refreshLimits();
+  store.profiles.filter(isOllama).forEach(p => refreshStatus(p.id)); // läuft Ollama gerade?
 }
 // Limits ohne Nachricht an Claude auffrischen (Claude Code fragt selbst nach, kostet keine Tokens). Geht nur bei Konten, die
 // normal angemeldet sind – mit Token aus `claude setup-token` meldet Claude Code keine Limits.

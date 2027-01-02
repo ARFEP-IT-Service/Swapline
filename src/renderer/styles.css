@@ -169,7 +169,7 @@ small { color: var(--muted); } small.warn { color: var(--warn); } small.new { co
 #main-menu { width: 235px; min-width: 0; }
 .ac { display: grid; gap: 7px; width: 100%; text-align: left; padding: 10px 12px; border: 0; background: none; border-radius: 11px; } .ac:hover { background: var(--raised); }
 .ac .h { display: flex; gap: 9px; align-items: center; } .ac .h small { margin-left: auto; white-space: nowrap; } .ac .h small.on { color: var(--accent); font-weight: 600; }
-.ac .u { grid-template-columns: 46px 40px 1fr 98px; } .ac .u small { text-align: right; white-space: nowrap; }
+.ac .u { grid-template-columns: 46px 40px 1fr 98px; } #_ .u.local, .u.local, .ac .u.local { grid-template-columns: 1fr; } .ac .u small { text-align: right; white-space: nowrap; }
 .popmenu .ft { display: flex; justify-content: space-between; gap: 8px; padding: 4px 4px 2px; }
 .pm-brand { display: flex; align-items: center; justify-content: space-between; margin: 5px 4px 0; padding: 8px 6px 3px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; } .pm-brand img { height: 14px; width: 48px; }
 .pm-ic svg { display: block; margin: 0 auto; }
@@ -183,7 +183,7 @@ small { color: var(--muted); } small.warn { color: var(--warn); } small.new { co
 .empty { margin: auto; text-align: center; }
 .empty h1 { font: 600 30px var(--font-display); margin: 6px 0 4px; }
 .empty-logo { width: 72px; height: 72px; display: block; margin: 0 auto; }
-.acc .info.warn { color: var(--danger); }
+.acc .info.warn { color: var(--danger); } .acc .meta .info.warn { white-space: normal; }
 .empty .primary { margin-top: 18px; }
 [data-pid="chat-view"] { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 

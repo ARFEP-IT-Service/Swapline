@@ -529,5 +529,53 @@
   check('Rückgängig: Chat mit Inhalt an derselben Stelle wieder offen', tabs[1] === mine && currentTab() === mine && mine.profileId === acc && $('#messages').textContent.includes('Bleibt da') && !$('#toast').classList.contains('show'));
   check('Rückgängig: Chat ist wieder gespeichert', JSON.parse(localStorage.getItem(LS_TABS)).tabs.some(x => x.id === mine.id));
   closeTab(mine.id); closeTab(foreign.id);
+  // Konto „Ollama (lokal)“ (nur Swapline Desktop; tests/run.js startet dafür ein nachgebautes Ollama)
+  if (window.__TAURI__) {
+    const claudeId = store.activeProfileId, claudeModel = (await api.setSettings({ model: 'claude-opus-5-6' })).settings.model; store = await api.getStore();
+    openAccounts();
+    $('.modal.accounts .add-ollama').click();
+    await until(() => store.profiles.some(isOllama) && status[store.profiles.find(isOllama).id]);
+    const op = store.profiles.find(isOllama), box = () => [...document.querySelectorAll('#acc-list .acc')].find(x => x.textContent.includes('Ollama (lokal)'));
+    await until(() => box()?.textContent.includes('Bereit'));
+    check('Ollama: Konto hinzugefügt, bereit, nur lokale Modelle mit Werkzeugen', box()?.textContent.includes('Bereit · 2 Modelle') && !$('.add-ollama'), box()?.textContent);
+    check('Ollama: keine Anmeldung und kein Token, Warnung bei kleinem Kontext', !/Anmelden|Abmelden/.test(box().querySelector('.btns').textContent) && box().querySelector('.info.warn')?.textContent.includes('4096'), box().textContent);
+    check('Ollama: Anmeldung und Token auch im Hauptprozess gesperrt', !!(await api.profiles.tokenSet(op.id, 'sk-ant-oat01-' + 'TESTONLY'.repeat(6)))?.error && (await api.profiles.tokenCreate(op.id)) === false && (await api.profiles.loginConsole(op.id)) === false);
+    const evil = await api.profiles.add({ name: 'Fremd', color: '#22C55E', provider: 'http://boese.example' }), ev = evil.profiles[evil.profiles.length - 1];
+    check('Ollama: andere Anbieter werden nicht übernommen', !('provider' in ev), JSON.stringify(ev));
+    store = await api.profiles.remove(ev.id);
+    // Chat mit Claude offen: Konto wechseln lässt ihn in Ruhe
+    const cc = makeTab({ title: 'Mit Claude', sessionId: '77777777-7777-4777-8777-777777777777', items: [{ kind: 'me', text: 'x', time: Date.now() }] }); tabs.push(cc); await openTab(cc.id, false);
+    await switchProfile(op.id);
+    check('Ollama: Claude-Chat bleibt beim Claude-Konto, Ollama ist aktiv', cc.profileId === claudeId && store.activeProfileId === op.id && page === 'home', cc.profileId + ' ' + page);
+    const mv = await api.session.moveProfile({ tabId: cc.id, sessionId: cc.sessionId, cwd: WORK, fromProfileId: claudeId, toProfileId: op.id });
+    check('Ollama: Übertragen auch im Hauptprozess abgelehnt', mv?.ok === false && /Ollama/.test(mv.error || ''), JSON.stringify(mv));
+    check('Ollama: Verbrauch zeigt „Lokal, ohne Limits“', $('#btn-account').textContent.includes('Lokal, ohne Limits') && !$('#btn-account .meter'), $('#btn-account').textContent);
+    localStorage.removeItem(LS_OLLAMA_MODEL);
+    const ot = makeTab({ title: 'Mit Ollama', cwd: WORK }); tabs.push(ot); await openTab(ot.id, false);
+    await loadModels(op.id); renderChatChip(ot);
+    check('Ollama: neuer Chat ohne Claude-Vorgabe, Standard ist das erste lokale Modell', claudeModel === 'claude-opus-5-6' && ot.model === '' && $('#ch-settings').textContent.includes('lokal-klein:9b'), ot.model + ' ' + $('#ch-settings').textContent);
+    openChatSettingsMenu(); await sleep(300);
+    const names = $('#chat-menu').textContent;
+    check('Ollama: Menü zeigt lokale Modelle, keine Claude-, Cloud- oder Einbettungsmodelle', names.includes('hf.co/jemand/Lokal_Gross:Q4_K_M') && !/Opus|Sonnet|fern:cloud|nur-einbettung/.test(names), names);
+    [...document.querySelectorAll('#chat-menu .pm-item')].find(x => x.textContent.startsWith('hf.co/')).click(); await sleep(300);
+    check('Ollama: gewähltes Modell gilt für neue Chats, nicht für Claude', ot.model === 'hf.co/jemand/Lokal_Gross:Q4_K_M' && makeTab({}).model === ot.model && makeTab({ profileId: claudeId }).model === 'claude-opus-5-6', ot.model);
+    openSettings(); await sleep(200);
+    check('Ollama: Einstellungen bieten weiter Claude-Modelle als Vorgabe an', !$('.modal.settings').textContent.includes('lokal-klein'));
+    setPage('chat');
+    // leerer Chat: Wechsel zu Claude und zurück setzt das Modell zurück
+    await moveTabToProfile(ot, claudeId); const m1 = ot.model; 
+    check('Ollama: leerer Chat wechselt das Konto, Modell wird zurückgesetzt', ot.profileId === claudeId && m1 === '', m1);
+    await moveTabToProfile(ot, op.id);
+    // Ollama aus: Nachricht bleibt im Eingabefeld
+    const shut = () => api.session.bash(plainTab(ot), 'echo x > aus');
+    const sh = await shut(); await until(() => ot.items.some(i => i.kind === 'bash' && i.state === 'done')); status[op.id] = await api.profiles.status(op.id);
+    const offText = stateText(status[op.id]); typeInto($('#input'), 'Bist du da?'); await sendMessage();
+    check('Ollama aus: klare Meldung, Nachricht bleibt im Eingabefeld', offText === 'Ollama läuft nicht' && $('#input').value === 'Bist du da?' && !ot.running && $('#toast').textContent.includes('Ollama starten'), JSON.stringify(sh) + offText + ' | ' + $('#input').value + ' | ' + $('#toast').textContent);
+    typeInto($('#input'), '');
+    await api.session.send(plainTab(ot), 'Hallo'); await until(() => ot.items.some(i => i.error), 3000);
+    check('Ollama aus: Start im Hauptprozess meldet es im Chat', ot.items.some(i => i.error && /Ollama läuft nicht/.test(i.text)) && !ot.running, JSON.stringify(ot.items));
+    closeTab(ot.id, true); closeTab(cc.id, true);
+    store = await api.profiles.setActive(claudeId); store = await api.profiles.remove(op.id); await api.setSettings({ model: '' }); store = await api.getStore(); renderRail();
+  }
   return T;
 })()

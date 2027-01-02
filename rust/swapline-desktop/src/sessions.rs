@@ -53,7 +53,10 @@ fn track_bg_task(s: &mut Session, m: &Value) {
     }
 }
 
-pub fn start_session(tab: Tab) -> Result<(), String> {
+pub fn start_session(mut tab: Tab) -> Result<(), String> {
+    let profile = if tab.ssh.is_none() { crate::store::profile(&json!(tab.profile_id)) } else { None };
+    let local_model = profile.as_ref().is_some_and(crate::ollama::is);
+    if local_model { tab.model = crate::ollama::pick(&tab.model)?; tab.effort = String::new(); }
     let helpers = crate::store::settings()["helpers"] == json!(true);
     let args = core::claude_args(&tab, helpers, crate::store::settings()["artifacts"] != json!(false));
     let mut cmd = match &tab.ssh {
@@ -63,8 +66,12 @@ pub fn start_session(tab: Tab) -> Result<(), String> {
         }
         None => {
             let exe = crate::claude::exe().ok_or_else(crate::claude::missing)?;
-            let p = crate::store::profile(&json!(tab.profile_id));
-            let mut c = crate::claude::command(&exe, &args, p.as_ref(), true);
+            let mut c = crate::claude::command(&exe, &args, profile.as_ref(), true);
+            if local_model {
+                let mut env = crate::claude::env_for(profile.as_ref(), true);
+                crate::ollama::apply_env(&mut env, Some(&tab.model));
+                c.env_clear().envs(env);
+            }
             c.current_dir(if !tab.cwd.is_empty() && Path::new(&tab.cwd).exists() { tab.cwd.clone() } else { home() });
             c
         }
@@ -124,6 +131,7 @@ fn on_line(tab_id: &str, sid: u64, is_ssh: bool, profile_id: &str, line: &str) {
     let mut limits = None;
     let mut cost = None;
     let mut push_tabs = false;
+    let local_model = t == "result" && !is_ssh && crate::store::profile(&json!(profile_id)).is_some_and(|p| crate::ollama::is(&p));
     {
         let mut st = app().st.lock().unwrap();
         let st = &mut *st;
@@ -147,6 +155,8 @@ fn on_line(tab_id: &str, sid: u64, is_ssh: bool, profile_id: &str, line: &str) {
             }
             if t == "result" { s.busy = false; }
             if t == "system" { track_bg_task(s, &m); }
+            // Modell auf diesem PC: kostet nichts, Claude Code rechnet trotzdem mit Claude-Preisen
+            if t == "result" && local_model { m.as_object_mut().map(|o| o.remove("total_cost_usd")); }
             if t == "result" { if let Some(total) = m["total_cost_usd"].as_f64() {
                 let delta = if total >= s.last_cost { total - s.last_cost } else { total };
                 s.last_cost = total;
@@ -264,7 +274,13 @@ pub async fn session_send(caller: Caller, a: &Value) -> Result<Value, String> {
     if crate::claude::exe().is_none() { send(&tab.id, json!({ "type": "app_error", "message": crate::claude::missing() })); return Ok(json!(false)); }
     let id = tab.id.clone();
     let exists = app().st.lock().unwrap().sessions.contains_key(&id);
-    if !exists { start_session(tab)?; }
+    if !exists {
+        let local_model = tab.ssh.is_none() && crate::store::profile(&json!(tab.profile_id)).is_some_and(|p| crate::ollama::is(&p));
+        match start_session(tab) { // Ollama läuft nicht: steht als Meldung im Chat
+            Err(e) if local_model => { send(&id, json!({ "type": "app_error", "message": e })); return Ok(json!(false)); }
+            r => r?,
+        }
+    }
     let c = with_bash_context(&id, content);
     if let Some(s) = app().st.lock().unwrap().sessions.get_mut(&id) { s.busy = true; } // Claude arbeitet an einer Antwort (bis zum result)
     write_to(&id, &json!({ "type": "user", "message": { "role": "user", "content": c } }));
@@ -446,6 +462,7 @@ fn transfer_file(src: &Path, dst: &Path) -> std::io::Result<Value> {
 pub async fn move_profile(a: &Value) -> Value {
     let (from, to) = (crate::store::profile(&a["fromProfileId"]), crate::store::profile(&a["toProfileId"]));
     let (Some(from), Some(to)) = (from, to) else { return json!({ "ok": false, "error": tr("Konto unbekannt", "Unknown account") }) };
+    if crate::ollama::is(&from) != crate::ollama::is(&to) { return json!({ "ok": false, "error": tr("Chats lassen sich nicht zwischen Claude und Ollama übertragen", "Chats cannot be moved between Claude and Ollama") }); }
     if !crate::folders::is_uuid(&a["sessionId"]) { log("session:moveProfile abgelehnt: ungültige Session-ID"); return json!({ "ok": false, "error": tr("ungültige Session-ID", "invalid session ID") }); }
     if from["configDir"] == to["configDir"] { return json!({ "ok": true }); }
     // Claude zuerst beenden, sonst schreibt es noch in die alte Datei

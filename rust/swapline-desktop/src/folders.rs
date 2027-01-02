@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 pub const MODES: [&str; 4] = ["default", "acceptEdits", "plan", "bypassPermissions"];
 pub const EFFORTS: [&str; 6] = ["", "low", "medium", "high", "xhigh", "max"];
 pub static UUID_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$").unwrap());
-static MODEL_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^[a-z0-9][a-z0-9.\-\[\]]{0,63}$").unwrap());
+static MODEL_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^[a-z0-9][a-z0-9._:/\-\[\]]{0,99}$").unwrap());
 static ICON_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^data:image/(png|jpeg|webp|gif|svg\+xml|x-icon);base64,[A-Za-z0-9+/]+=*$").unwrap());
 pub const ICON_MAX: usize = 512 * 1024;
 

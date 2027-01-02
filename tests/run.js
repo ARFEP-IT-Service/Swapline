@@ -10,7 +10,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync, spawn } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const electron = require(path.join(root, 'node_modules', 'electron'));
@@ -274,10 +274,17 @@ for (const file of files) {
   const t0 = Date.now();
   // SWAPLINE_DESKTOP=tauri: dieselben Prüfungen gegen Swapline Desktop (Tauri, Debug-Build aus rust/swapline-desktop)
   const tauri = process.env.SWAPLINE_DESKTOP === 'tauri';
+  // Konto „Ollama (lokal)“: nachgebautes Ollama, nie das echte dieses PCs
+  let ollama = null, ollamaPort = '';
+  if (tauri && name === 'ui') {
+    ollama = spawn(process.execPath, [path.join(__dirname, 'fake-ollama.js'), work], { stdio: 'ignore' });
+    for (let i = 0; i < 100 && !ollamaPort; i++) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); try { ollamaPort = fs.readFileSync(path.join(work, 'port'), 'utf8'); } catch {} }
+  }
   spawnSync(tauri ? path.join(root, 'rust', 'swapline-desktop', 'target', 'debug', 'swapline-desktop.exe') : electron, tauri ? [] : ['.', '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows'], { // Fenster auch hinter anderen weiterzeichnen
     cwd: root, timeout: 180000, stdio: 'ignore',
-    env: { ...process.env, SWAPLINE_PROFILE: profile, SWAPLINE_TEST_JS: script, SWAPLINE_TEST_OUT: out, SWAPLINE_SCREENSHOT_DELAY: '1500', SWAPLINE_TEST_AUTOPAIR: '1' },
+    env: { ...process.env, SWAPLINE_PROFILE: profile, SWAPLINE_TEST_JS: script, SWAPLINE_TEST_OUT: out, SWAPLINE_SCREENSHOT_DELAY: '1500', SWAPLINE_TEST_AUTOPAIR: '1', SWAPLINE_OLLAMA_PORT: ollamaPort || process.env.SWAPLINE_OLLAMA_PORT || '' },
   });
+  if (ollama) ollama.kill();
   let result;
   try { result = JSON.parse(fs.readFileSync(out, 'utf8')); } catch {
     let last = ''; try { last = fs.readFileSync(out + '.log', 'utf8').trim().split('\n').pop(); } catch {}

@@ -73,9 +73,13 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
             let color = clean_color(&a0["color"], "#22c55e");
             let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>().split('-').filter(|x| !x.is_empty()).collect::<Vec<_>>().join("-");
             let id = format!("{}-{}", if slug.is_empty() { "konto".into() } else { slug }, crate::util::random_hex(3));
-            let dir = std::path::PathBuf::from(crate::util::home()).join(".claude-profiles").join(&id);
+            // Testläufe: im Testprofil, nicht im Benutzerordner
+            let base = if crate::test_mode() { crate::store::data_dir().join("profiles") } else { std::path::PathBuf::from(crate::util::home()).join(".claude-profiles") };
+            let dir = base.join(&id);
             let _ = std::fs::create_dir_all(&dir);
-            crate::store::set(|s| { s["profiles"].as_array_mut().map(|p| p.push(json!({ "id": id, "name": name, "color": color, "configDir": dir.to_string_lossy() }))); })
+            let mut p = json!({ "id": id, "name": name, "color": color, "configDir": dir.to_string_lossy() });
+            if a0["provider"] == json!("ollama") { p["provider"] = json!("ollama"); }
+            crate::store::set(|s| { s["profiles"].as_array_mut().map(|l| l.push(p)); })
         }
         "profiles:update" => crate::store::set(|s| {
             let patch = &a0["patch"];
@@ -95,6 +99,7 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
         "profiles:status" => {
             let Some(p) = crate::store::profile(&a0) else { return Ok(json!({ "loggedIn": false })) };
             let mut st = crate::claude::auth_status(&p).await;
+            if crate::ollama::is(&p) { return Ok(st); }
             // envToken: dieses Konto bekommt die selbst gesetzte Umgebungsvariable (nur ja/nein, nie der Inhalt)
             st["envToken"] = json!(crate::claude::uses_env_token(&p) && crate::claude::has_env_token(&p));
             st["envTokenAvailable"] = json!(crate::claude::has_env_token(&p));

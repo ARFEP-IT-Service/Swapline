@@ -175,7 +175,7 @@ function closePane(i) {
   renderPaneButtons(); renderList(); syncArtifact();
   if (!activeTabId && page === 'chat') setPage('home');
 }
-const initials = name => (name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+const initials = name => (name || '?').trim().split(/\s+/).map(w => w.replace(/^[(\[{„“"']+/, '')[0] || '').join('').slice(0, 2).toUpperCase();
 // Avatar: eigenes Bild (Projekte, data:-URL aus dem Hauptprozess) oder Initialen auf Farbe
 const avatar = (p, cls = '') => p?.icon
   ? el('div', { class: 'avatar img ' + cls }, el('img', { src: p.icon, alt: '' }))
@@ -317,6 +317,10 @@ const pkey = (host, id) => (host ? host + '|' + id : id);
 const tk = t => pkey(t.host, t.profileId);
 const hostProfiles = host => (host ? hostStores[host]?.profiles || [] : store.profiles);
 const profileOf = t => hostProfiles(t.host).find(p => p.id === t.profileId);
+// Konto „Ollama (lokal)“: Modell auf dem PC statt Claude. Chats lassen sich nicht zwischen beiden übertragen.
+const isOllama = p => p?.provider === 'ollama';
+const LS_OLLAMA_MODEL = 'swapline-ollama-model'; // zuletzt gewähltes lokales Modell, gilt für neue Chats
+const otherProvider = (t, to) => isOllama(profileOf(t)) !== isOllama(hostProfiles(t.host).find(p => p.id === to));
 const hostInfo = id => remoteState?.hosts?.find(h => h.id === id);
 const hostName = id => hostInfo(id)?.name || hostStores[id]?.hostName || _('Haupt-PC');
 // Symbol eines Haupt-PCs: eigenes Bild oder Initialen auf Farbe, mit kleinem Bildschirm-Zeichen
@@ -827,6 +831,7 @@ function openMoveChat(t) {
 function stateText(st, long = false) {
   if (!st) return _('wird geprüft …');
   if (st.claudeMissing) return _('Claude Code nicht gefunden');
+  if (st.ollama) return !st.ollama.running ? _('Ollama läuft nicht') : !st.ollama.models ? _('Kein passendes Modell in Ollama') : st.ollama.models === 1 ? _('Bereit · 1 Modell') : _('Bereit · {n} Modelle', { n: st.ollama.models });
   if (st.loggedIn) return [st.email, planLabel(st), long ? st.orgName : null].filter(Boolean).join(' · ');
   return _('Nicht angemeldet');
 }
@@ -850,10 +855,13 @@ async function switchProfile(id) {
   historyCache = {};
   const st = status[id];
   const t = currentTab();
-  if (t && !t.host && t.profileId !== id) {
+  if (t && !t.host && t.profileId !== id && (t.sessionId || t.running) && otherProvider(t, id)) { // der Chat bleibt beim bisherigen Konto
+    setPage('home');
+    toast(_('Konto: {name}', { name: profile(id).name }) + ' – ' + _('bitte einen neuen Chat öffnen'));
+  } else if (t && !t.host && t.profileId !== id) {
     // Übertragung abgelehnt -> aktives Konto bleibt das des Chats
     if ((await moveTabToProfile(t, id)) === false) store = await api.profiles.setActive(t.profileId);
-  } else if (st && !st.loggedIn) toast(st.claudeMissing ? _('Claude Code nicht gefunden') : _('„{name}“ ist nicht angemeldet', { name: profile(id).name }));
+  } else if (st && !st.loggedIn) toast(st.claudeMissing || st.ollama ? stateText(st) : _('„{name}“ ist nicht angemeldet', { name: profile(id).name }));
   else toast(_('Konto: {name}', { name: profile(id).name }));
   renderRail(); renderList(); renderUsage();
 }
@@ -862,6 +870,8 @@ async function switchProfile(id) {
 async function moveTabToProfile(t, to) {
   if (t.profileId === to) return;
   if (t.mirror || (t.host && t.sessionId)) { toast(_('Bei Chats eines Haupt-PCs lässt sich das Konto nur vor der ersten Nachricht wechseln')); return false; }
+  const other = otherProvider(t, to);
+  if (other && (t.sessionId || t.running)) { toast(_('Chats lassen sich nicht zwischen Claude und Ollama übertragen – bitte einen neuen Chat öffnen')); return false; }
   if (t.running) {
     t.pendingProfile = to;
     toast(_('Wechsel zu „{name}“ nach dieser Antwort', { name: profile(to).name }));
@@ -882,7 +892,7 @@ async function moveTabToProfile(t, to) {
     if (!r?.ok) { toast(_('Verlauf konnte nicht übernommen werden – der Chat startet neu')); t.sessionId = null; }
   }
   const st = status[pkey(t.host, to)];
-  await changeTab({ profileId: to }, _('Weiter mit Konto „{name}“', { name: hostProfiles(t.host).find(p => p.id === to)?.name || '?' }) + (st?.email ? ' (' + st.email + ')' : '') + (st && !st.loggedIn ? ' – ' + _('nicht angemeldet!') : ''), t);
+  await changeTab({ profileId: to, ...(other ? { model: '', effort: '' } : {}) }, _('Weiter mit Konto „{name}“', { name: hostProfiles(t.host).find(p => p.id === to)?.name || '?' }) + (st?.email ? ' (' + st.email + ')' : '') + (st && !st.loggedIn ? ' – ' + (st.ollama ? stateText(st) : _('nicht angemeldet!')) : ''), t);
   historyCache = {};
   if (!t.loaded && t.id === activeTabId) await openTab(t.id, false);
 }
@@ -893,7 +903,7 @@ const EFFORT_LABEL = { low: N_('Niedrig'), medium: N_('Mittel'), high: N_('Hoch'
 const effortName = l => (EFFORT_LABEL[l] ? _(EFFORT_LABEL[l]) : l);
 async function loadModels(pid, refresh = false, host = null) {
   const k = pkey(host, pid);
-  if (modelInfo[k] && !refresh) return modelInfo[k];
+  if (modelInfo[k] && !refresh && !isOllama(hostProfiles(host).find(p => p.id === pid))) return modelInfo[k]; // Ollama: Modelle immer frisch
   const info = await tapi(host).profiles.models(pid, refresh);
   if (info?.models?.length) modelInfo[k] = info; // leere Antwort nicht merken
   return info;
@@ -923,10 +933,12 @@ const MODES = [
   { value: 'bypassPermissions', label: N_('⚠ Alles erlauben'), desc: N_('keine Rückfragen (--dangerously-skip-permissions)') },
 ];
 function modelLabel(t) {
-  if (!t.model) return defaultModelName(tk(t)) || _('Standard');
-  return modelEntry(tk(t), t.model)?.displayName || t.model;
+  const m = t.model && modelEntry(tk(t), t.model);
+  if (!t.model || (!m && isOllama(profileOf(t)) && modelInfo[tk(t)])) return defaultModelName(tk(t)) || _('Standard'); // in Ollama gelöscht: es antwortet der Standard
+  return m?.displayName || t.model;
 }
 function effortLabel(t) {
+  if (isOllama(profileOf(t))) return '';
   if (!effortLevelsFor(tk(t), t.model).length) return '';
   if (t.effort) return effortName(t.effort);
   const d = modelInfo[tk(t)]?.effortLevel;
@@ -983,12 +995,14 @@ function openChatSettingsMenu() {
   // Modell (die wichtigsten zuerst, ältere hinter "Weitere")
   items.push(el('div', { class: 'pm-sep' }), el('div', { class: 'pm-title' }, _('Modell')));
   const known = (modelInfo[tk(t)]?.models || []).filter(m => m.value !== 'default');
-  const list = known.length ? known : FALLBACK_MODELS.map(([value, displayName]) => ({ value, displayName }));
+  const ollama = isOllama(profileOf(t));
+  const list = known.length || ollama ? known : FALLBACK_MODELS.map(([value, displayName]) => ({ value, displayName }));
   const def = modelEntry(tk(t), 'default');
   const setModel = (value, label) => {
     done();
     const patch = { model: value };
     if (t.effort && !effortLevelsFor(tk(t), value).includes(t.effort)) patch.effort = '';
+    if (ollama && !t.host) localStorage.setItem(LS_OLLAMA_MODEL, value);
     changeTab(patch, _('Modell: {m}', { m: label }));
   };
   items.push(el('button', { class: 'pm-item' + (!t.model ? ' sel' : ''), onclick: () => setModel('', _('Standard') + ' · ' + (defaultModelName(tk(t)) || '')) },
@@ -1002,10 +1016,11 @@ function openChatSettingsMenu() {
     if (showAllModels || more.some(m => m.value === t.model)) more.forEach(m => items.push(modelItem(m)));
     else items.push(el('button', { class: 'pm-more', onclick: e => { e.stopPropagation(); showAllModels = true; openChatSettingsMenu(); } }, _('Weitere Modelle ({n}) …', { n: more.length })));
   }
-  if (!known.length) items.push(el('div', { class: 'pm-note' }, _('Modelle werden geladen …')));
+  const st0 = status[tk(t)];
+  if (!known.length) items.push(el('div', { class: 'pm-note' }, ollama && st0 && !st0.loggedIn ? stateText(st0) : _('Modelle werden geladen …')));
 
   // Aufwand als Segment-Leiste
-  const levels = effortLevelsFor(tk(t), t.model);
+  const levels = ollama ? [] : effortLevelsFor(tk(t), t.model);
   const defEff = modelInfo[tk(t)]?.effortLevel;
   const defEffName = defEff ? effortName(defEff) : _('automatisch');
   items.push(el('div', { class: 'pm-sep' }), el('div', { class: 'pm-title' }, _('Aufwand')));
@@ -1037,6 +1052,8 @@ function openChatSettingsMenu() {
   const menu = el('div', { class: 'popmenu chat-menu', id: 'chat-menu', style: `top:${r.bottom + 8}px; right:${Math.max(8, window.innerWidth - r.right)}px` }, ...items);
   document.body.append(menu);
   chip.classList.add('open');
+  // Ollama: inzwischen geladene Modelle nachtragen
+  if (ollama) { const was = JSON.stringify(known); loadModels(t.profileId, false, t.host).then(i => { if (document.body.contains(menu) && i?.models?.length && JSON.stringify(i.models.filter(m => m.value !== 'default')) !== was) openChatSettingsMenu(); }); }
   new MutationObserver((_, obs) => { if (!document.body.contains(menu)) { chip.classList.remove('open'); obs.disconnect(); } }).observe(document.body, { childList: true });
 }
 
@@ -1213,11 +1230,14 @@ function resetIn(sec) {
 
 // ---------- Chats ----------
 function makeTab(o) {
-  return {
+  const t = {
     id: uid(), title: '', profileId: store.activeProfileId, projectId: project(activeProjectId()) ? activeProjectId() : null, cwd: '', sessionId: null,
     model: store.settings.model || '', effort: store.settings.effort || '', permissionMode: store.settings.permissionMode || 'default',
     items: [], running: false, unread: false, updated: Date.now(), preview: '', loaded: true, ...o,
   };
+  // Ollama: die Vorgaben für Claude (Modell, Aufwand) passen dort nicht
+  if (!t.host && isOllama(profile(t.profileId))) { if (!('model' in o)) t.model = localStorage.getItem(LS_OLLAMA_MODEL) || ''; if (!('effort' in o)) t.effort = ''; }
+  return t;
 }
 
 async function newChat(cwd) {
@@ -2552,7 +2572,14 @@ async function sendMessage() {
   // „!befehl“: direkt im Ordner des Chats ausführen (wie in der Claude CLI); die Ausgabe bekommt Claude mit der nächsten Nachricht
   if (text.startsWith('!') && !attachments.length) return runBang(t, text);
   if (emojiOn()) text = emojify(text);
-  const st = status[tk(t)];
+  let st = status[tk(t)];
+  if (st?.ollama && !st.loggedIn) { // inzwischen gestartet?
+    if (t.checking) return;
+    t.checking = true;
+    try { st = status[tk(t)] = await tapi(t).profiles.status(t.profileId); } finally { delete t.checking; }
+    renderUsage();
+    if (st.ollama && !st.loggedIn) return toast(stateText(st) + ' – ' + (st.ollama.running ? _('bitte ein Modell laden, das Werkzeuge („tools“) unterstützt') : _('bitte Ollama starten')));
+  }
   if (st && !st.loggedIn) {
     if (st.claudeMissing) { toast(_('Claude Code nicht gefunden – bitte installieren oder Pfad in den Einstellungen angeben')); return openSettings(); }
     toast(_('Dieses Konto ist nicht angemeldet'));
@@ -2737,7 +2764,7 @@ function pickFolderModal(host = null) {
     const drawChips = () => chips.replaceChildren(...hostProfiles(host).map(x => el('button', {
       class: 'acc-chip' + (x.id === profileId ? ' sel' : ''), title: status[pkey(host, x.id)]?.email || '',
       onclick: () => { profileId = x.id; drawChips(); },
-    }, avatar(x, 'sm'), x.name, status[pkey(host, x.id)] && !status[pkey(host, x.id)].loggedIn ? el('span', { class: 'muted' }, ' (' + _('abgemeldet') + ')') : '')));
+    }, avatar(x, 'sm'), x.name, status[pkey(host, x.id)] && !status[pkey(host, x.id)].loggedIn ? el('span', { class: 'muted' }, ' (' + (status[pkey(host, x.id)].ollama ? stateText(status[pkey(host, x.id)]) : _('abgemeldet')) + ')') : '')));
     drawChips();
     const m = modal('pickfolder', host ? _('Neuer Chat auf „{name}“', { name: hostName(host) }) : _('Neuer Chat'),
       el('div', { class: 'hint' }, _('Mit welchem Konto?')), chips,
@@ -2762,6 +2789,7 @@ function openAccounts() {
     el('div', { id: 'acc-list' }),
     el('div', { class: 'row', style: 'margin-top:14px' },
       el('button', { class: 'primary', onclick: openAddProfile }, _('+ Konto hinzufügen')),
+      store.profiles.some(isOllama) ? null : el('button', { class: 'ghost add-ollama', title: _('Antworten kommen von einem Modell auf diesem PC, ohne Claude-Konto und ohne Limits'), onclick: addOllama }, _('+ Ollama (lokal) hinzufügen')),
       el('button', { class: 'ghost', onclick: () => refreshStatus() }, _('Status aktualisieren'))));
   renderAccountsList();
 }
@@ -2776,9 +2804,11 @@ function renderAccountsList() {
         name,
         el('div', { class: 'info' + (st?.claudeMissing ? ' warn' : '') }, stateText(st, true)),
         st?.envToken ? el('div', { class: 'info' }, _('angemeldet über Umgebungsvariable CLAUDE_CODE_OAUTH_TOKEN')) : null,
+        isOllama(p) ? el('div', { class: 'info' }, _('Antworten kommen von einem Modell auf diesem PC, ohne Claude-Konto und ohne Limits')) : null,
+        st?.ollama?.smallContext ? el('div', { class: 'info warn' }, _('Ollama nutzt nur {n} Tokens Kontext, das ist für Claude Code zu wenig. In den Ollama-Einstellungen mindestens 64k wählen.', { n: st.ollama.smallContext })) : null,
         el('div', { class: 'info mono', title: p.configDir }, p.configDir)),
       el('div', { class: 'btns' },
-        st?.envToken ? null : st?.loggedIn
+        st?.envToken || isOllama(p) ? null : st?.loggedIn
           ? el('button', { class: 'ghost', onclick: async () => { if (!(await ask(_('Konto „{name}“ abmelden?', { name: p.name }), _('Abmelden')))) return; await api.profiles.logout(p.id); refreshStatus(p.id); } }, _('Abmelden'))
           : el('button', { class: 'primary', onclick: () => startLogin(p) }, _('Anmelden')),
         el('button', { class: 'ghost', title: _('Name und Farbe ändern'), onclick: () => openEditProfile(p) }, _('Bearbeiten')),
@@ -2787,6 +2817,14 @@ function renderAccountsList() {
           store = await api.profiles.remove(p.id); renderRail(); renderAccountsList(); renderList(); renderUsage();
         } }, _('Entfernen'))));
   }));
+}
+// Ollama: keine Anmeldung, nur ein eigenes Konto mit eigenem Verlauf
+async function addOllama() {
+  store = await api.profiles.add({ name: 'Ollama (lokal)', color: '#64748B', provider: 'ollama' });
+  const p = store.profiles[store.profiles.length - 1];
+  openAccounts(); // Knopf verschwindet, das Konto steht in der Liste
+  await refreshStatus(p.id);
+  loadModels(p.id);
 }
 // Anmeldung: `claude auth login` öffnet den System-Browser (Anthropics eigener Ablauf).
 // Die App zeigt nur den Stand an und fragt danach `claude auth status` ab.
@@ -2897,7 +2935,7 @@ function profileForm(initial, onSave, saveLabel) {
   const st0 = initial.id ? status[initial.id] : null;
   const envBox = st0?.envTokenAvailable ? el('input', { type: 'checkbox', checked: typeof initial.envToken === 'boolean' ? initial.envToken : true }) : null;
   const tokenIn = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: _('Token einfügen (sk-ant-…)'), style: 'flex:1' });
-  const tokenBox = initial.id ? el('div', { class: 'field', style: 'margin-top:10px' },
+  const tokenBox = initial.id && !isOllama(initial) ? el('div', { class: 'field', style: 'margin-top:10px' },
     el('span', {}, _('Anmeldung mit Token (ein Jahr gültig)')),
     el('p', { class: 'hint' }, st0?.envTokenAvailable ? _('Token ist gesetzt (Windows-Variable {name}).', { name: st0.tokenVar }) : _('Kein Token gesetzt – das Konto nutzt die normale Anmeldung.')),
     el('div', { class: 'row' },
@@ -3050,7 +3088,7 @@ async function openLostChats() {
 }
 function openSettings() {
   const s = store.settings;
-  const pid = store.activeProfileId;
+  const pid = (isOllama(activeProfile()) && store.profiles.find(p => !isOllama(p)) || activeProfile()).id; // Vorgaben gelten für Claude-Konten
   const defEff = modelInfo[pid]?.effortLevel;
   // Standard zuerst, dann die gemeldeten Modelle
   const modelOptions = () => {

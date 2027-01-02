@@ -7,6 +7,14 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.36.0] – 2027-01-02
+
+- Neu: **Lokale Modelle mit Ollama** – unter „Konten“ als eigenes Konto „Ollama (lokal)“ hinzufügen. Claude Code arbeitet dann mit
+  einem Modell auf diesem PC, ohne Claude-Konto und ohne Limits. Das Modell lässt sich pro Chat wählen.
+- Swapline zeigt, ob Ollama läuft, wie viele passende Modelle es gibt und ob der Kontext zu klein eingestellt ist. Cloud-Modelle von
+  Ollama werden nicht angeboten.
+- Chats lassen sich nicht zwischen Claude und Ollama übertragen; beim Kontowechsel bleibt der offene Chat, wo er ist.
+
 ## [0.35.2] – 2027-01-02
 
 - Geändert: Die Weihnachtsdeko erscheint nur noch vom 1. bis 26. Dezember. Von Dezember bis Februar fällt leichter Schnee, mit viel

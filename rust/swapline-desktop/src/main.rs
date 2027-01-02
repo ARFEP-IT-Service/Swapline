@@ -17,6 +17,7 @@ mod host;
 mod http;
 mod ipc;
 mod migrate;
+mod ollama;
 mod sessions;
 mod ssh;
 mod state;
