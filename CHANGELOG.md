@@ -7,6 +7,11 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.35.2] – 2027-01-02
+
+- Geändert: Die Weihnachtsdeko erscheint nur noch vom 1. bis 26. Dezember. Von Dezember bis Februar fällt leichter Schnee, mit viel
+  weniger Flocken und einer dünnen Schneedecke (abschaltbar unter „Aussehen“).
+
 ## [0.35.1] – 2026-12-31
 
 - Behoben: Chats eines anderen PCs blieben beim Öffnen über den Fernzugriff leer, wenn sie dort gerade erst begonnen hatten.

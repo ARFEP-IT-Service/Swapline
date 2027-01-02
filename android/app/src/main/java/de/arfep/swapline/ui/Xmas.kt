@@ -38,10 +38,11 @@ import kotlin.random.Random
 
 internal fun Modifier.statusPadding() = statusBarsPadding()
 
-// Weihnachtsdeko wie am PC (Schnee, Lichterkette, Schlitten), nur vom 1. Dezember bis 6. Januar und abschaltbar
+// Deko wie am PC, abschaltbar: Lichterkette und Schlitten vom 1. bis 26. Dezember, leichter Schnee von Dezember bis Februar
 object Xmas {
-    fun season(d: LocalDate = LocalDate.now()) = d.monthValue == 12 || (d.monthValue == 1 && d.dayOfMonth <= 6)
-    fun shows(model: AppModel, part: String) = season() && "alles" !in model.xmasOff && part !in model.xmasOff
+    fun season(d: LocalDate = LocalDate.now()) = d.monthValue == 12 && d.dayOfMonth <= 26
+    fun winter(d: LocalDate = LocalDate.now()) = d.monthValue == 12 || d.monthValue <= 2
+    fun shows(model: AppModel, part: String) = (if (part == "schnee") winter() else season()) && "alles" !in model.xmasOff && part !in model.xmasOff
 }
 // „Animationen entfernen“ in Android: kein Schnee, kein Schlitten, Lichter leuchten ruhig
 @Composable
@@ -61,14 +62,14 @@ private class Flake(val x: Float, val y: Float, val z: Float, val phase: Float)
 @Composable
 fun XmasBackground(model: AppModel) {
     if (!Xmas.shows(model, "schnee") || !motion()) return
-    val flakes = remember { List(45) { Flake(Random.nextFloat(), Random.nextFloat(), Random.nextFloat(), Random.nextFloat() * 6.3f) } }
+    val flakes = remember { List(16) { Flake(Random.nextFloat(), Random.nextFloat(), Random.nextFloat(), Random.nextFloat() * 6.3f) } }
     val t = clock(32)
     val c = if (Look.dark) Color(0xFFE1ECFA) else Color(0xFF78A0CD)
     Canvas(Modifier.fillMaxSize()) {
         val s = t / 1000f
         for (f in flakes) {
             val y = (f.y * size.height + s * (14 + f.z * 30).dp.toPx()) % (size.height + 16.dp.toPx()) - 8.dp.toPx()
-            drawCircle(c.copy(alpha = 0.25f + f.z * 0.4f), (1 + f.z * 2).dp.toPx(), Offset(f.x * size.width + sin(s + f.phase) * 9.dp.toPx(), y))
+            drawCircle(c.copy(alpha = 0.2f + f.z * 0.3f), (1 + f.z * 2).dp.toPx(), Offset(f.x * size.width + sin(s + f.phase) * 9.dp.toPx(), y))
         }
     }
 }

@@ -96,11 +96,16 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit, onHosts: () -> Unit) {
             }
             if (Xmas.season()) {
                 val main = "alles" !in model.xmasOff
-                SwitchRow(tr("Weihnachtsdeko", "Christmas decorations"), tr("Erscheint jedes Jahr vom 1. Dezember bis 6. Januar", "Appears every year from December 1 to January 6"), main) { model.changeXmas("alles", it) }
+                SwitchRow(tr("Weihnachtsdeko", "Christmas decorations"), tr("Erscheint jedes Jahr vom 1. bis 26. Dezember", "Appears every year from December 1 to 26"), main) { model.changeXmas("alles", it) }
                 if (main) {
                     SwitchRow(tr("Schnee", "Snow"), "❄️", "schnee" !in model.xmasOff) { model.changeXmas("schnee", it) }
                     SwitchRow(tr("Lichter", "Lights"), "💡", "lichter" !in model.xmasOff) { model.changeXmas("lichter", it) }
                     SwitchRow(tr("Schlitten", "Sleigh"), "🎅", "schlitten" !in model.xmasOff) { model.changeXmas("schlitten", it) }
+                }
+            } else if (Xmas.winter()) {
+                SwitchRow(tr("Leichter Schneefall", "Light snowfall"), tr("Erscheint jedes Jahr von Dezember bis Februar", "Appears every year from December to February"), "alles" !in model.xmasOff && "schnee" !in model.xmasOff) {
+                    if (it) model.changeXmas("alles", true)
+                    model.changeXmas("schnee", it)
                 }
             }
             Section(tr("Diktieren", "Dictation"))

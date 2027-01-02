@@ -149,7 +149,7 @@ try {
   check('Schnee: nicht über dem Text, an den Seiten schon', (() => { const w = snowW; snowW = 1600; const r = [snowSeen(800, 400, false), snowSeen(1200, 400, false), snowSeen(100, 400, false), snowSeen(100, 400, true), snowSeen(800, 20, true)]; snowW = w; return String(r) === '0,0,1,0,1'; })());
   const slow = [...document.styleSheets].flatMap(s => [...s.cssRules].flatMap(r => [r, ...(r.cssRules || [])])).map(r => r.selectorText || '').filter(s => /:has\(|[+~]\s*\*/.test(s));
   check('Keine Regeln mit :has() oder „+ *“ (berechnen bei jeder neuen Nachricht den ganzen Chat neu)', !slow.length, slow.join(' | '));
-  if (!calmMotion.matches) check('Schnee fällt und bleibt unten liegen', await until(() => flakes.length > 20 && drift.length > 20 && drift.every(h => h >= 1 && h < 90), 4000), flakes.length + '/' + drift.length);
+  if (!calmMotion.matches) check('Schnee fällt und bleibt unten liegen', await until(() => flakes.length > 5 && drift.length > 20 && drift.every(h => h >= 1 && h < 90), 4000), flakes.length + '/' + drift.length);
   await click('[data-x="schnee"]');
   check('Weihnachten: einzeln abschaltbar', !document.documentElement.hasAttribute('data-x-schnee') && document.documentElement.hasAttribute('data-x-lichter'));
   setXmas({ on: false });
@@ -159,7 +159,18 @@ try {
   const door = n => [...document.querySelectorAll('.door')].find(d => d.getAttribute('aria-label').endsWith(' ' + n));
   await click(door(5)); await click(door(12));
   check('Adventskalender: heute und früher auf, später zu', adventOpened().join() === '5', adventOpened().join());
-  $('#modal-root').replaceChildren(); xmasToday = () => new Date(2026, 5, 1); applyXmas();
+  for (const [m, d] of [[11, 27], [0, 2], [1, 28]]) {
+    $('#modal-root').replaceChildren(); xmasToday = () => new Date(2027, m, d); applyXmas(); openSettings(); await sleep(60);
+    const shown = XMAS_PARTS.filter(k => document.documentElement.hasAttribute('data-x-' + k)), seen = ['.hut', '.tree', '.man', '.wirebox', '.flight'].filter(s => getComputedStyle($('#xmas ' + s)).display !== 'none');
+    check(`Winter ohne Weihnachten (${d}.${m + 1}.): nur Schnee`, shown.join() === 'schnee' && !seen.length && !xmasOn() && document.querySelectorAll('[data-x]').length === 1 && document.querySelector('input[data-x="schnee"]').checked, shown.join() + ' ' + seen.join());
+  }
+  if (!calmMotion.matches) check('Winter: nur wenige Flocken und eine dünne Schneedecke', await until(() => flakes.length > 5, 4000) && flakes.length <= 90 && drift.every(h => h < 20), flakes.length + '/' + Math.max(...drift));
+  await click('input[data-x="schnee"]');
+  check('Winter: Schnee abschaltbar', !document.documentElement.hasAttribute('data-x-schnee'));
+  setXmas({ on: true, schnee: true });
+  $('#modal-root').replaceChildren(); xmasToday = () => new Date(2027, 2, 1); applyXmas();
+  check('Ab März: kein Schnee', !$('#xmas'));
+  xmasToday = () => new Date(2026, 5, 1); applyXmas();
   openProjectForm(project(B)); await sleep(80);
   check('Projekt-Dialog: Symbole und Anheften', document.querySelectorAll('.syms button').length === Object.keys(SYMBOLS).length && !!$('.modal.project .tog'));
   await click(document.querySelectorAll('.syms button')[2]); await click('.modal.project .primary', 300);

@@ -3,6 +3,11 @@
 Versionen folgen [Semantic Versioning](https://semver.org/lang/de/), unabhängig von der Version der PC-App.
 Tags: `android-v<Version>`.
 
+## [0.18.2] – 2027-01-02
+
+- Geändert: Lichterkette und Schlitten erscheinen nur noch vom 1. bis 26. Dezember. Von Dezember bis Februar fällt leichter Schnee
+  (abschaltbar unter Mehr → Aussehen).
+
 ## [0.18.1] – 2026-12-31
 
 - Behoben: Brach die Verbindung beim Laden des Verlaufs ab, blieb der Chat leer und lud nicht noch einmal.

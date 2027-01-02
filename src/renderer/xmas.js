@@ -1,19 +1,23 @@
 // Swapline – Weihnachtsdeko: Schnee, Lichterkette, Schlitten, Baum, Schneemann, Zuckerstangen, Adventskalender, Feuerwerk.
-// Nur vom 1. Dezember bis 6. Januar, in den Einstellungen ganz oder einzeln abschaltbar. Reine Anzeige, ohne Netz.
+// Weihnachtliches nur vom 1. bis 26. Dezember, leichter Schnee von Dezember bis Februar, Feuerwerk an Silvester und Neujahr.
+// In den Einstellungen ganz oder einzeln abschaltbar. Reine Anzeige, ohne Netz.
 // Pausiert bei verstecktem Fenster; bei „Animationen aus“ in Windows ohne Schnee, Schlitten und Feuerwerk.
 'use strict';
 
 const XMAS_PARTS = ['schnee', 'lichter', 'schlitten', 'deko', 'mann', 'huette', 'zucker', 'feuer'];
 let xmasToday = () => new Date(); // Tests setzen ein festes Datum
-const xmasSeason = () => { const d = xmasToday(), m = d.getMonth(), day = d.getDate(); return m === 11 || (m === 0 && day <= 6); };
+const winterSeason = () => [11, 0, 1].includes(xmasToday().getMonth());
+const xmasSeason = () => { const d = xmasToday(); return d.getMonth() === 11 && d.getDate() <= 26; };
+const newYear = () => { const d = xmasToday(), m = d.getMonth(), day = d.getDate(); return (m === 11 && day === 31) || (m === 0 && day === 1); };
 const xmasSet = () => ({ on: true, ...Object.fromEntries(XMAS_PARTS.map(k => [k, true])), ...uiGet('xmas', {}) });
 const xmasOn = () => xmasSeason() && xmasSet().on;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function applyXmas() {
-  const s = xmasSet(), on = xmasOn(), root = document.documentElement;
-  for (const k of XMAS_PARTS) root.toggleAttribute('data-x-' + k, on && !!s[k]);
+  const s = xmasSet(), on = winterSeason() && s.on, root = document.documentElement;
+  for (const k of XMAS_PARTS) root.toggleAttribute('data-x-' + k, on && !!s[k] && (k === 'schnee' || xmasSeason()));
   if (on && !$('#xmas')) buildXmas();
-  if (!on) { $('#xmas')?.remove(); $('.modal.advent')?.closest('.modal-bg').remove(); }
+  if (!on) $('#xmas')?.remove();
+  if (!xmasOn()) $('.modal.advent')?.closest('.modal-bg').remove();
   scheduleSnow();
 }
 function setXmas(patch) { uiSet('xmas', { ...xmasSet(), ...patch }); applyXmas(); }
@@ -74,7 +78,7 @@ const DRIFT = 6; // Breite einer Spalte der Schneedecke
 const snowActive = () => document.documentElement.hasAttribute('data-x-schnee') && !calmMotion.matches && !document.hidden && !!$('#xmas .snow');
 function scheduleSnow() { if (!snowFrame && snowActive()) snowFrame = requestAnimationFrame(drawSnow); }
 function newFlake(x, y) {
-  const k = Math.random(), z = k < .6 ? 0 : k < .92 ? 1 : 2, u = Math.random();
+  const k = Math.random(), z = k < .68 ? 0 : k < .97 ? 1 : 2, u = Math.random();
   return { x, y, z, r: [1.1 + u * 1.1, 2.4 + u * 1.7, 5 + u * 3.5][z], v: [26 + u * 14, 52 + u * 24, 92 + u * 40][z], a: [.45 + u * .3, .72 + u * .28, .5 + u * .25][z], p: Math.random() * 6.3, w: (Math.random() - .5) * 1.6, i: Math.floor(Math.random() * 6) % (z > 1 ? 3 : 6) + (z > 1 ? 6 : 0) };
 }
 // neue Flocke: von oben oder – je stärker der Wind, desto öfter – von der Seite, aus der er weht
@@ -82,7 +86,7 @@ function freshFlake() {
   const side = Math.abs(snowWind) / (Math.abs(snowWind) + 70);
   return Math.random() < side ? newFlake(snowWind > 0 ? -10 : snowW + 10, Math.random() * snowH * .9) : newFlake(Math.random() * snowW, -10);
 }
-const driftMax = x => { const e = Math.min(x, snowW - x); return Math.max(8, 17 + 44 * Math.exp(-e / 130) + 6 * Math.sin(x / 173 + 1) + 4 * Math.sin(x / 71) + 1.500 * Math.sin(x / 23)); };
+const driftMax = x => { const e = Math.min(x, snowW - x); return Math.max(2, 5 + 9 * Math.exp(-e / 110) + 2 * Math.sin(x / 173 + 1) + 1.500 * Math.sin(x / 71)); };
 const driftAt = x => drift[Math.max(0, Math.min(drift.length - 1, Math.round(x / DRIFT)))];
 // Über Text schneit es nicht: in der mittleren Spalte (geteilt, mit Artefakt oder im schmalen Fenster: überall) blenden die Flocken
 // unterhalb der Leisten aus. 1 = voll sichtbar, 0 = unsichtbar
@@ -91,7 +95,7 @@ function snowSeen(x, y, all) { return Math.max(fade01((88 - y) / 36), all ? 0 : 
 function snowSetup(cv, q) {
   const W0 = snowW, H0 = snowH, f0 = flakes, d0 = drift;
   snowW = cv.clientWidth; snowH = cv.clientHeight; cv.width = Math.round(snowW * q); cv.height = Math.round(snowH * q);
-  flakes = Array.from({ length: Math.min(420, Math.round(snowW * snowH / 3600)) }, (_x, i) => (f0[i] && W0 && H0 ? Object.assign(f0[i], { x: f0[i].x * snowW / W0, y: f0[i].y * snowH / H0 }) : newFlake(Math.random() * snowW, Math.random() * snowH))); // andere Größe: Schnee bleibt, wie er ist
+  flakes = Array.from({ length: Math.min(90, Math.round(snowW * snowH / 18000)) }, (_x, i) => (f0[i] && W0 && H0 ? Object.assign(f0[i], { x: f0[i].x * snowW / W0, y: f0[i].y * snowH / H0 }) : newFlake(Math.random() * snowW, Math.random() * snowH))); // andere Größe: Schnee bleibt, wie er ist
   drift = Array.from({ length: Math.ceil(snowW / DRIFT) + 2 }, (_x, i, n = Math.ceil(snowW / DRIFT) + 2) => (d0.length ? Math.min(d0[Math.round(i / n * (d0.length - 1))], driftMax(i * DRIFT)) : driftMax(i * DRIFT) * .62));
   powder = [];
 }
@@ -120,7 +124,7 @@ function snowStep(cv, T, dt) {
   if (!(sizing() && snowW && cv.width > 1) && (snowW !== cv.clientWidth || snowH !== cv.clientHeight || cv.width !== Math.round(snowW * q))) snowSetup(cv, q);
   if (snowDark !== isDark()) snowColor();
   const gust = Math.max(0, Math.sin(T / 3.7) + .4 * Math.sin(T / 1.3)) ** 2; // Böen kommen und gehen
-  snowWind = Math.sin(T / 21 + .9) * (46 + gust * 62) + 8 * Math.sin(T / 2.3);
+  snowWind = Math.sin(T / 21 + .9) * (16 + gust * 16) + 5 * Math.sin(T / 2.3);
   g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, snowW, snowH);
   const all = snowW < 1000 || (page === 'chat' && document.body.classList.contains('side'));
   for (let i = 0; i < flakes.length; i++) {
@@ -143,18 +147,18 @@ function snowStep(cv, T, dt) {
   g.setTransform(q, 0, 0, q, 0, 0);
   for (let i = 1; i < drift.length - 1; i++) drift[i] += ((drift[i - 1] + drift[i + 1]) / 2 - drift[i]) * Math.min(1, dt * .7); // Schnee rutscht zur Seite
   // Pulverschnee über den Wehen
-  if (powder.length < 90 && Math.random() < Math.abs(snowWind) / 90) for (let i = 0; i < 2; i++) powder.push({ x: Math.random() * snowW, h: Math.random() * 3, u: 10 + Math.random() * 26, l: 1, i: Math.floor(Math.random() * 6) });
+  if (powder.length < 12 && Math.random() < Math.abs(snowWind) / 600) for (let i = 0; i < 2; i++) powder.push({ x: Math.random() * snowW, h: Math.random() * 3, u: 10 + Math.random() * 26, l: 1, i: Math.floor(Math.random() * 6) });
   powder = powder.filter(o => (o.l -= dt * .8) > 0);
   for (const o of powder) { o.x += snowWind * 2.600 * dt; o.h += o.u * dt; g.globalAlpha = Math.sin(o.l * 3.14) * .5; g.drawImage(snowSprites[o.i], o.x - 5, snowH - driftAt(o.x) - o.h, 10, 3); }
   g.globalAlpha = 1;
   // Schneedecke: hintere Wehe leicht versetzt und dunkler, davor die vordere
   const dark = snowDark, layer = (off, k, lift, from, to) => {
-    const h = i => drift[Math.max(0, Math.min(drift.length - 1, i))] * k + lift + 3 * Math.sin((i * DRIFT + off) / 83), gr = g.createLinearGradient(0, snowH - 64, 0, snowH);
+    const h = i => drift[Math.max(0, Math.min(drift.length - 1, i))] * k + lift + 1.500 * Math.sin((i * DRIFT + off) / 83), gr = g.createLinearGradient(0, snowH - 64, 0, snowH);
     gr.addColorStop(0, from); gr.addColorStop(1, to); g.fillStyle = gr; g.beginPath(); g.moveTo(-DRIFT, snowH + 2); g.lineTo(-DRIFT, snowH - h(0));
     for (let i = 0; i < drift.length; i++) g.quadraticCurveTo(i * DRIFT, snowH - h(i), (i + .5) * DRIFT, snowH - (h(i) + h(i + 1)) / 2);
     g.lineTo(snowW + DRIFT * 2, snowH + 2); g.fill();
   };
-  layer(260, 1.05, 5, dark ? '#A9BCD3' : '#CFDDEC', dark ? '#8CA2BD' : '#BACDE1');
+  layer(260, 1.05, 2, dark ? '#A9BCD3' : '#CFDDEC', dark ? '#8CA2BD' : '#BACDE1');
   layer(0, 1, 0, dark ? '#F4F8FD' : '#EAF1F9', dark ? '#C3D2E4' : '#CCDBEB');
 }
 document.addEventListener('visibilitychange', scheduleSnow);
@@ -253,19 +257,23 @@ function fireworks() {
 }
 function startXmas() {
   applyXmas();
-  const d = xmasToday(), ny = (d.getMonth() === 11 && d.getDate() === 31) || (d.getMonth() === 0 && d.getDate() === 1);
-  if (xmasOn() && xmasSet().feuer && ny) setTimeout(fireworks, 1500);
-  setInterval(applyXmas, 3600e3); // App läuft oft tagelang: Beginn und Ende der Weihnachtszeit mitbekommen
+  if (xmasSet().on && xmasSet().feuer && newYear()) setTimeout(fireworks, 1500);
+  setInterval(applyXmas, 3600e3); // App läuft oft tagelang: Beginn und Ende von Weihnachtszeit und Winter mitbekommen
 }
-// Einstellungen: Zeilen im Abschnitt „Aussehen“ (nur in der Weihnachtszeit)
+// Einstellungen: Zeilen im Abschnitt „Aussehen“ (in der Weihnachtszeit alles, im übrigen Winter nur der Schnee)
 function xmasRows() {
-  if (!xmasSeason()) return [];
+  if (!winterSeason()) return [];
+  if (!xmasSeason()) {
+    const snow = el('input', { type: 'checkbox', class: 'tog', 'data-x': 'schnee', checked: xmasSet().on && xmasSet().schnee });
+    snow.onchange = () => setXmas({ on: xmasSet().on || snow.checked, schnee: snow.checked });
+    return [el('label', { class: 'field sw' }, el('span', {}, _('Leichter Schneefall'), el('small', {}, _('Erscheint jedes Jahr von Dezember bis Februar'))), snow)];
+  }
   const names = { schnee: _('Schnee'), lichter: _('Lichter'), schlitten: _('Schlitten'), deko: _('Baum und Mütze'), mann: _('Schneemann'), huette: _('Hütte'), zucker: _('Zuckerstangen'), feuer: _('Feuerwerk') };
   const main = el('input', { type: 'checkbox', class: 'tog', checked: xmasSet().on });
   const parts = el('div', { class: 'multi' });
   const draw = () => { parts.classList.toggle('off', !xmasSet().on); fill(parts, XMAS_PARTS.map(k => el('button', { 'data-x': k, 'aria-pressed': String(!!xmasSet()[k]), onclick: () => { setXmas({ [k]: !xmasSet()[k] }); draw(); if (k === 'schlitten' && xmasSet()[k]) flySleigh(); } }, names[k]))); };
   main.onchange = () => { setXmas({ on: main.checked }); draw(); };
   draw();
-  return [el('label', { class: 'field sw' }, el('span', {}, _('Weihnachtsdeko'), el('small', {}, _('Erscheint jedes Jahr vom 1. Dezember bis 6. Januar'))), main),
+  return [el('label', { class: 'field sw' }, el('span', {}, _('Weihnachtsdeko'), el('small', {}, _('Erscheint jedes Jahr vom 1. bis 26. Dezember'))), main),
     el('div', { class: 'field stack' }, el('span', {}, _('Was zu sehen ist'), el('small', {}, _('Das Feuerwerk startet an Silvester und Neujahr.'))), el('div', { class: 'multi-row' }, parts, el('button', { class: 'ghost', onclick: fireworks }, _('Feuerwerk ansehen'))))];
 }

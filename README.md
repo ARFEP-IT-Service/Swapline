@@ -31,7 +31,7 @@ by **ARFEP IT-Service**, Göttingen – https://arfep.de
 - **Erweiterungen:** Plugins aus den Marktplätzen installieren, aktivieren, deaktivieren und entfernen, Skills und Befehle des Kontos ansehen.
 - **Geteilte Ansicht:** zwei Chats nebeneinander (Strg+# oder Rechtsklick → „Daneben öffnen“).
 - **Eigene Bilder** für Chats und Haupt-PCs (Rechtsklick).
-- **Anzeige nach Wunsch:** Werkzeug-Aufrufe alle, kompakt oder ausgeblendet; Recap („während du weg warst“); Antworten und Code kopieren; Chats umbenennen; Hell/Dunkel mit vier Akzentfarben; Weihnachtsdeko im Dezember (abschaltbar); Deutsch, Englisch und Türkisch.
+- **Anzeige nach Wunsch:** Werkzeug-Aufrufe alle, kompakt oder ausgeblendet; Recap („während du weg warst“); Antworten und Code kopieren; Chats umbenennen; Hell/Dunkel mit vier Akzentfarben; Weihnachtsdeko im Dezember und leichter Schnee im Winter (abschaltbar); Deutsch, Englisch und Türkisch.
 - **Benachrichtigungen:** Windows-Benachrichtigung bei fertiger Antwort oder Rückfrage, auf Wunsch bis zum Klick sichtbar, mit wählbarem Ton.
 - **Fernzugriff:** Chats und Konten dieses PCs von einem anderen eigenen PC oder mit der **Swapline-App für Android** nutzen – im Netzwerk oder übers Internet (siehe [Fernzugriff](#fernzugriff)).
 - **Updates** aus den GitHub-Releases: Hinweis bei neuer Version, Installation per Klick (wahlweise automatisch oder aus).

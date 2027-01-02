@@ -20,8 +20,8 @@ android {
         applicationId = "de.arfep.swapline"
         minSdk = 26
         targetSdk = 37
-        versionCode = 23
-        versionName = "0.18.1"
+        versionCode = 24
+        versionName = "0.18.2"
     }
 
     signingConfigs {

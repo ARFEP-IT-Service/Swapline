@@ -50,7 +50,9 @@ class DesignTest {
     }
 
     @Test fun christmasSeason() {
-        assertTrue(Xmas.season(LocalDate.of(2026, 12, 1))); assertTrue(Xmas.season(LocalDate.of(2027, 1, 6)))
-        assertFalse(Xmas.season(LocalDate.of(2027, 1, 7))); assertFalse(Xmas.season(LocalDate.of(2026, 11, 30)))
+        assertTrue(Xmas.season(LocalDate.of(2026, 12, 1))); assertTrue(Xmas.season(LocalDate.of(2026, 12, 26)))
+        assertFalse(Xmas.season(LocalDate.of(2026, 12, 27))); assertFalse(Xmas.season(LocalDate.of(2027, 1, 2)))
+        assertTrue(Xmas.winter(LocalDate.of(2026, 12, 27))); assertTrue(Xmas.winter(LocalDate.of(2027, 2, 28))); assertFalse(Xmas.winter(LocalDate.of(2027, 3, 1)))
+        assertFalse(Xmas.season(LocalDate.of(2026, 11, 30)))
     }
 }
