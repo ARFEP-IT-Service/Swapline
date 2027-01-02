@@ -111,6 +111,12 @@ async fn dispatch(caller: Caller, ch: &str, args: Vec<Value>) -> Result<Value, S
         "profiles:tokenSet" => crate::claude::token_set(local, &a0).await,
         "profiles:tokenClear" => crate::claude::token_clear(local, &a0).await,
         "profiles:tokenCreate" => json!(crate::claude::token_create(local, &a0)),
+        // Modelle in Ollama: nur an diesem PC
+        "ollama:list" | "ollama:pull" | "ollama:cancel" | "ollama:delete" if !local => return Err(tr("Nur an diesem PC möglich", "Only possible on this PC")),
+        "ollama:list" => blocking(Box::new(crate::ollama::list_all)).await,
+        "ollama:pull" => blocking(Box::new(move || crate::ollama::pull(&a0))).await,
+        "ollama:delete" => blocking(Box::new(move || crate::ollama::delete(&a0))).await,
+        "ollama:cancel" => { crate::ollama::cancel_pull(); Value::Null }
         "profiles:login" => json!(crate::claude::login(&a0)),
         "profiles:loginConsole" => json!(crate::claude::login_console(&a0)),
         "profiles:loginCancel" => { crate::claude::cancel_login(a0.as_str().unwrap_or("")); Value::Null }

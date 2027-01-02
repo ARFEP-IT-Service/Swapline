@@ -4,8 +4,9 @@
 use crate::app::tr;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::sync::Mutex;
 use std::time::Duration;
 
 const PORT: u16 = 11434;
@@ -35,12 +36,89 @@ fn get(port: u16, path: &str) -> Option<Value> {
     serde_json::from_slice(&buf[at + 4..]).ok()
 }
 
+// ---------- Modelle laden und löschen (nur an diesem PC, nicht über den Fernzugriff) ----------
+// Laufender Download: Name, Verbindung zum Abbrechen (Ollama hört auf, sobald sie zu ist, und macht später dort weiter)
+static PULL: Mutex<Option<(String, TcpStream, u64)>> = Mutex::new(None);
+
+fn valid_name(v: &Value) -> Option<String> { v.as_str().map(str::trim).filter(|s| !s.is_empty() && crate::folders::is_model(&json!(s))).map(String::from) }
+fn is_cloud(name: &str) -> bool { name.ends_with("cloud") }
+
+fn open(port: u16, method: &str, path: &str, body: &Value, wait: Duration) -> std::io::Result<TcpStream> {
+    let mut s = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), Duration::from_millis(600))?;
+    s.set_read_timeout(Some(wait))?;
+    let b = body.to_string();
+    s.write_all(format!("{method} {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{b}", b.len()).as_bytes())?;
+    Ok(s)
+}
+// Alle Modelle auf diesem PC, auch die, mit denen Claude Code nicht arbeiten kann
+fn all(tags: &Value) -> Vec<Value> {
+    let ok = usable(tags);
+    tags["models"].as_array().into_iter().flatten().filter(|m| m["name"].is_string()).map(|m| json!({ "name": m["name"], "size": m["size"], "usable": ok.iter().any(|u| u["value"] == m["name"]) })).collect()
+}
+pub fn list_all() -> Value {
+    let pulling = PULL.lock().unwrap().as_ref().map(|p| p.0.clone());
+    match get(port(), "/api/tags") { Some(t) => json!({ "running": true, "models": all(&t), "pulling": pulling }), None => json!({ "running": false, "models": [], "pulling": pulling }) }
+}
+pub fn delete(name: &Value) -> Value { delete_on(port(), name) }
+fn delete_on(port: u16, name: &Value) -> Value {
+    let Some(name) = valid_name(name) else { return json!({ "error": bad_name() }) };
+    let mut head = [0u8; 64];
+    let n = open(port, "DELETE", "/api/delete", &json!({ "model": name }), Duration::from_secs(30)).and_then(|mut s| s.read(&mut head)).unwrap_or(0);
+    if String::from_utf8_lossy(&head[..n]).lines().next().unwrap_or("").contains(" 200") { json!({ "ok": true }) } else { json!({ "error": tr("Das Modell ließ sich nicht löschen", "The model could not be deleted") }) }
+}
+fn bad_name() -> String { tr("Ungültiger Modellname", "Invalid model name") }
+
+pub fn pull(name: &Value) -> Value {
+    let Some(name) = valid_name(name) else { return json!({ "error": bad_name() }) };
+    if is_cloud(&name) { return json!({ "error": tr("Cloud-Modelle laufen nicht auf diesem PC", "Cloud models do not run on this PC") }); }
+    let mut cur = PULL.lock().unwrap();
+    if cur.is_some() { return json!({ "error": tr("Es wird schon ein Modell geladen", "A model is already being downloaded") }); }
+    // lange Pausen sind normal: Ollama prüft große Dateien am Ende
+    let Ok(s) = open(port(), "POST", "/api/pull", &json!({ "model": name, "stream": true }), Duration::from_secs(900)) else { return json!({ "error": tr("Ollama läuft nicht", "Ollama is not running") }) };
+    let Ok(copy) = s.try_clone() else { return json!({ "error": tr("Ollama läuft nicht", "Ollama is not running") }) };
+    let id = crate::app::next_id();
+    *cur = Some((name.clone(), copy, id));
+    drop(cur);
+    std::thread::spawn(move || {
+        let mut last = std::time::Instant::now() - Duration::from_secs(1);
+        let r = read_pull(s, |done, total| if total > 0 && last.elapsed() > Duration::from_millis(400) {
+            last = std::time::Instant::now();
+            crate::app::emit("ollama:pull", json!({ "name": name, "state": "loading", "done": done, "total": total }));
+        });
+        // beim Abbrechen ist der Eintrag schon weg (oder gehört zum nächsten Download)
+        let cancelled = { let mut p = PULL.lock().unwrap(); if p.as_ref().is_some_and(|p| p.2 == id) { *p = None; false } else { true } };
+        crate::app::emit("ollama:pull", match r {
+            _ if cancelled => json!({ "name": name, "state": "cancelled" }),
+            Ok(()) => json!({ "name": name, "state": "done" }),
+            Err(e) => json!({ "name": name, "state": "error", "error": e }),
+        });
+    });
+    json!({ "ok": true })
+}
+pub fn cancel_pull() { if let Some((_, s, _)) = PULL.lock().unwrap().take() { let _ = s.shutdown(std::net::Shutdown::Both); } }
+
+// Fortschritt: eine JSON-Zeile je Meldung, mehrere Teile (digest) laden nacheinander
+fn read_pull(s: impl Read, mut progress: impl FnMut(u64, u64)) -> Result<(), String> {
+    let broken = || tr("Der Download wurde unterbrochen. Beim nächsten Versuch geht es dort weiter.", "The download was interrupted. The next attempt continues from there.");
+    let (mut parts, mut body) = (HashMap::<String, (u64, u64)>::new(), false);
+    for line in std::io::BufReader::new(s).lines() {
+        let line = line.map_err(|_| broken())?;
+        if !body { body = line.trim().is_empty(); continue; }
+        let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
+        if let Some(e) = m["error"].as_str() { return Err(crate::util::js_slice(e, 300).into()); }
+        if m["status"] == "success" { return Ok(()); }
+        if let (Some(d), Some(t)) = (m["digest"].as_str(), m["total"].as_u64()) { parts.insert(d.into(), (m["completed"].as_u64().unwrap_or(0), t)); }
+        progress(parts.values().map(|p| p.0).sum(), parts.values().map(|p| p.1).sum());
+    }
+    Err(broken())
+}
+
 // Modelle, mit denen Claude Code arbeiten kann: auf diesem PC, mit Werkzeugen. Zuletzt geladene zuerst (so meldet Ollama sie)
 fn usable(tags: &Value) -> Vec<Value> {
     tags["models"].as_array().into_iter().flatten().filter(|m| {
         let name = m["name"].as_str().unwrap_or("");
         let has = |k: &str| m[k].as_str().is_some_and(|s| !s.is_empty());
-        !name.is_empty() && crate::folders::is_model(&m["name"]) && !has("remote_host") && !has("remote_model") && !name.ends_with("cloud")
+        !name.is_empty() && crate::folders::is_model(&m["name"]) && !has("remote_host") && !has("remote_model") && !is_cloud(name)
             && m["capabilities"].as_array().is_none_or(|c| c.iter().any(|x| x == "tools"))
     }).map(|m| {
         let gb = m["size"].as_f64().unwrap_or(0.0) / 1e9;
@@ -118,6 +196,21 @@ mod tests {
         apply_env(&mut e, Some("mimo-v2.6:9b"));
         assert!(!e.values().any(|v| v.contains("geheim") || v.contains("woanders")) && !e.contains_key("CLAUDE_CODE_USE_BEDROCK"));
         assert!(e["ANTHROPIC_BASE_URL"].starts_with("http://127.0.0.1:") && e["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "mimo-v2.6:9b" && e["PATH"] == "p");
+    }
+    #[test] fn download_progress_and_errors() {
+        let head = "HTTP/1.0 200 OK\r\nContent-Type: application/x-ndjson\r\n\r\n";
+        let ok = format!("{head}{}\n{}\n{}\n{}\n", r#"{"status":"pulling manifest"}"#, r#"{"digest":"a","total":100,"completed":40}"#, r#"{"digest":"b","total":50,"completed":50}"#, r#"{"status":"success"}"#);
+        let mut seen = vec![];
+        assert!(read_pull(ok.as_bytes(), |d, t| seen.push((d, t))).is_ok());
+        assert_eq!(seen.last(), Some(&(90, 150)));
+        assert_eq!(read_pull(format!("{head}{}\n", r#"{"error":"file does not exist"}"#).as_bytes(), |_, _| {}).unwrap_err(), "file does not exist");
+        assert!(read_pull(format!("{head}{}\n", r#"{"digest":"a","total":9}"#).as_bytes(), |_, _| {}).is_err(), "Abbruch ist kein Erfolg");
+    }
+    #[test] fn model_names_are_checked() {
+        for bad in ["", "  ", "--help", "a b", "a\r\nX: y", "../x y"] { assert!(valid_name(&json!(bad)).is_none(), "{bad}"); }
+        assert_eq!(valid_name(&json!(" huihui_ai/gemma-4-abliterated:12b ")).unwrap(), "huihui_ai/gemma-4-abliterated:12b");
+        assert!(delete_on(9, &json!("x y"))["error"].is_string() && pull(&json!("glm:cloud"))["error"].is_string());
+        assert_eq!(all(&tags()).iter().filter(|m| m["usable"] == json!(true)).count(), 2);
     }
     // nachgebautes Ollama: beantwortet so viele Abfragen wie angegeben
     fn fake(n: usize, ctx: u64) -> u16 {

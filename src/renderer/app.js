@@ -2811,6 +2811,7 @@ function renderAccountsList() {
         st?.envToken || isOllama(p) ? null : st?.loggedIn
           ? el('button', { class: 'ghost', onclick: async () => { if (!(await ask(_('Konto „{name}“ abmelden?', { name: p.name }), _('Abmelden')))) return; await api.profiles.logout(p.id); refreshStatus(p.id); } }, _('Abmelden'))
           : el('button', { class: 'primary', onclick: () => startLogin(p) }, _('Anmelden')),
+        isOllama(p) ? el('button', { class: 'primary', onclick: openOllamaModels }, _('Modelle')) : null,
         el('button', { class: 'ghost', title: _('Name und Farbe ändern'), onclick: () => openEditProfile(p) }, _('Bearbeiten')),
         p.isDefault ? null : el('button', { class: 'ghost danger', onclick: async () => {
           if (!(await ask(_('Konto „{name}“ aus der App entfernen?\n\nDer Ordner {dir} bleibt erhalten.', { name: p.name, dir: p.configDir }), _('Entfernen')))) return;
@@ -2826,6 +2827,62 @@ async function addOllama() {
   await refreshStatus(p.id);
   loadModels(p.id);
 }
+// Modelle in Ollama laden und löschen. Der Download läuft weiter, auch wenn das Fenster zu ist.
+let ollamaPull = null; // { name, done, total }
+const gb = n => n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toLocaleString(locale(), { maximumFractionDigits: 1 }) + ' GB';
+async function openOllamaModels() {
+  const name = el('input', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: _('z. B. mimo-v2.6:9b'), style: 'flex:1' });
+  const load = async () => {
+    const n = name.value.trim().replace(/^ollama\s+(pull|run)\s+/, ''); // ganzer Befehl von der Webseite kopiert
+    if (!n) return name.focus();
+    const was = ollamaPull;
+    if (!was) { ollamaPull = { name: n, done: 0, total: 0 }; drawPull(); } // vorher setzen: Meldungen kommen schon während des Aufrufs
+    const r = await api.ollama.pull(n);
+    if (r?.error) { if (!was) { ollamaPull = null; drawPull(); } return toast(r.error, null, 8000); }
+    name.value = '';
+  };
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
+  modal('ollama-models', _('Modelle in Ollama'),
+    el('label', { class: 'field' }, el('span', {}, _('Neues Modell laden')), el('div', { class: 'row' }, name, el('button', { class: 'primary load', onclick: load }, _('Laden')))),
+    el('p', { class: 'hint' }, _('Name von der Ollama-Webseite eintragen. Das Modell braucht „tools“ und sollte mit etwas Reserve in den Speicher der Grafikkarte passen.'), ' ', el('a', { href: 'https://ollama.com/search?c=tools', target: '_blank' }, _('Modelle suchen'))),
+    el('div', { id: 'ollama-pull' }), el('div', { id: 'ollama-list' }));
+  name.focus();
+  await drawOllamaList();
+}
+function drawPull() {
+  const box = $('#ollama-pull'); if (!box) return;
+  const p = ollamaPull, pct = p?.total ? Math.floor(p.done / p.total * 100) : 0;
+  fill(box, p ? el('div', { class: 'acc' }, el('div', { class: 'meta' },
+    el('div', { class: 'name' }, p.name),
+    el('div', { class: 'info' }, !p.total ? _('Download startet …') : p.done >= p.total ? _('Wird geprüft …') : _('{n} % von {size}', { n: pct, size: gb(p.total) })),
+    el('div', { class: 'meter' }, el('i', { style: `width:${pct}%` }))),
+  el('div', { class: 'btns' }, el('button', { class: 'ghost danger', onclick: () => api.ollama.cancel() }, _('Abbrechen')))) : null);
+}
+async function drawOllamaList() {
+  const r = await api.ollama.list().catch(() => null), box = $('#ollama-list'); if (!box) return;
+  if (r?.pulling && !ollamaPull) ollamaPull = { name: r.pulling, done: 0, total: 0 };
+  drawPull();
+  fill(box, !r?.running ? el('p', { class: 'hint' }, _('Ollama läuft nicht')) : !r.models.length ? el('p', { class: 'hint' }, _('Noch keine Modelle geladen')) : r.models.map(m => el('div', { class: 'acc' },
+    el('div', { class: 'meta' }, el('div', { class: 'name' }, m.name), el('div', { class: 'info' }, [m.size > 1e6 ? gb(m.size) : '', m.usable ? '' : _('ohne „tools“, in Swapline nicht nutzbar')].filter(Boolean).join(' · '))),
+    el('div', { class: 'btns' }, el('button', { class: 'ghost danger', onclick: async () => {
+      if (!(await ask(_('Modell „{name}“ von diesem PC löschen?', { name: m.name }) + '\n\n' + _('Es lässt sich später wieder laden.'), _('Löschen')))) return;
+      const d = await api.ollama.remove(m.name);
+      if (d?.error) return toast(d.error);
+      if (localStorage.getItem(LS_OLLAMA_MODEL) === m.name) localStorage.removeItem(LS_OLLAMA_MODEL);
+      toast(_('Modell gelöscht')); ollamaChanged();
+    } }, _('Löschen'))))));
+}
+function ollamaChanged() {
+  drawOllamaList();
+  for (const p of store.profiles.filter(isOllama)) { refreshStatus(p.id); loadModels(p.id).then(() => { const t = currentTab(); if (t && !t.host && t.profileId === p.id) renderChatChip(t); }); }
+}
+api.onOllamaPull?.(d => {
+  if (d.state === 'loading') { ollamaPull = d; return drawPull(); }
+  ollamaPull = null; drawPull();
+  if (d.state === 'done') toast(_('✓ Modell „{name}“ geladen', { name: d.name }), null, 8000);
+  else toast(d.state === 'cancelled' ? _('Download abgebrochen') : _('Modell „{name}“ ließ sich nicht laden: {e}', { name: d.name, e: d.error }), null, 10000);
+  ollamaChanged();
+});
 // Anmeldung: `claude auth login` öffnet den System-Browser (Anthropics eigener Ablauf).
 // Die App zeigt nur den Stand an und fragt danach `claude auth status` ab.
 const loginState = {}; // profileId -> letzter Stand

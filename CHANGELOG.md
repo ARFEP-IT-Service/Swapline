@@ -7,6 +7,11 @@ exe, Installer, ZIP, „Apps & Features“ und die Anzeige in der App.
 
 Vor jedem Push wird entschieden, ob eine neue Versionsnummer vergeben wird.
 
+## [0.37.0] – 2027-01-02
+
+- Neu: **Ollama-Modelle in Swapline laden und löschen** – unter „Konten“ beim Ollama-Konto auf „Modelle“. Mit Fortschritt, Abbrechen und
+  späterem Fortsetzen; Modelle ohne Werkzeuge („tools“) sind gekennzeichnet. Nur an diesem PC, nicht über den Fernzugriff.
+
 ## [0.36.0] – 2027-01-02
 
 - Neu: **Lokale Modelle mit Ollama** – unter „Konten“ als eigenes Konto „Ollama (lokal)“ hinzufügen. Claude Code arbeitet dann mit

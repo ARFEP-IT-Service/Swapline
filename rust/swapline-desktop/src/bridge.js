@@ -24,6 +24,10 @@
   listenDrop();
   window.api = {
     getStore: () => invoke('store:get'),
+    ollama: { // Modelle laden und löschen (nur an diesem PC)
+      list: () => invoke('ollama:list'), pull: name => invoke('ollama:pull', name),
+      cancel: () => invoke('ollama:cancel'), remove: name => invoke('ollama:delete', name),
+    },
     profiles: {
       add: data => invoke('profiles:add', data),
       update: (id, patch) => invoke('profiles:update', { id, patch }),
@@ -105,6 +109,7 @@
     usage: { refresh: () => invoke('usage:refresh') },
     onStoreChanged: cb => on('store:changed')(() => cb()),
     onLogin: on('login:update'),
+    onOllamaPull: on('ollama:pull'),
     notify: data => invoke('notify:show', data),
     extensions: {
       list: profileId => invoke('ext:list', profileId),

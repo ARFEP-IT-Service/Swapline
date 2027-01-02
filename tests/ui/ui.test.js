@@ -543,6 +543,25 @@
     const evil = await api.profiles.add({ name: 'Fremd', color: '#22C55E', provider: 'http://boese.example' }), ev = evil.profiles[evil.profiles.length - 1];
     check('Ollama: andere Anbieter werden nicht übernommen', !('provider' in ev), JSON.stringify(ev));
     store = await api.profiles.remove(ev.id);
+    // Modelle laden, abbrechen, löschen
+    [...box().querySelectorAll('button')].find(b => b.textContent === 'Modelle').click();
+    await until(() => $('#ollama-list .acc'));
+    check('Modelle: Liste zeigt alle, ungeeignete gekennzeichnet', $('#ollama-list').textContent.includes('lokal-klein:9b6,6 GB') && /nur-einbettung:latest[^]*nicht nutzbar/.test($('#ollama-list').textContent), $('#ollama-list').textContent);
+    const loadModel = n => { $('.modal.ollama-models input').value = n; $('.modal.ollama-models .load').click(); };
+    loadModel('ollama pull langsam:1b');
+    await until(() => $('#ollama-pull').textContent.includes('40 %'));
+    const at40 = $('#ollama-pull').textContent, second = await api.ollama.pull('zweites:1b');
+    [...document.querySelectorAll('#ollama-pull button')].find(b => b.textContent === 'Abbrechen').click();
+    check('Modelle: Fortschritt, nur ein Download gleichzeitig, Abbrechen', at40.includes('langsam:1b') && at40.includes('5 GB') && !!second.error && await until(() => !$('#ollama-pull').textContent && !ollamaPull), at40 + JSON.stringify(second));
+    loadModel('gibtsnicht:1b');
+    check('Modelle: Fehler von Ollama wird gezeigt', await until(() => $('#toast').textContent.includes('file does not exist')), $('#toast').textContent);
+    loadModel('neu:1b');
+    check('Modelle: geladenes Modell steht in der Liste', await until(() => $('#ollama-list').textContent.includes('neu:1b')) && $('#toast').textContent.includes('geladen'));
+    check('Modelle: ungültige Namen und Cloud-Modelle abgelehnt', (await Promise.all(['--x', 'a b', '', 'glm:cloud'].map(n => api.ollama.pull(n)))).every(r => r.error) && !!(await api.ollama.remove('a b')).error);
+    const row = () => [...document.querySelectorAll('#ollama-list .acc')].find(x => x.textContent.includes('neu:1b'));
+    row().querySelector('button').click(); await until(() => $('#ask'));
+    const asked = $('#ask').textContent; [...document.querySelectorAll('#ask button')].find(b => b.textContent === 'Löschen').click();
+    check('Modelle: Löschen fragt nach und entfernt das Modell', asked.includes('neu:1b') && await until(() => !row()), asked);
     // Chat mit Claude offen: Konto wechseln lässt ihn in Ruhe
     const cc = makeTab({ title: 'Mit Claude', sessionId: '77777777-7777-4777-8777-777777777777', items: [{ kind: 'me', text: 'x', time: Date.now() }] }); tabs.push(cc); await openTab(cc.id, false);
     await switchProfile(op.id);
